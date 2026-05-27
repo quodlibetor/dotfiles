@@ -1,0 +1,12 @@
+#:schema https://docs.jj-vcs.dev/latest/config-schema.json
+--when.environments = ["JJUI"]
+
+[ui]
+{{- /* keep this condition in sync with the one that installs delta in mise/config.toml.tmpl */}}
+{{- if (or (eq .chezmoi.os "linux")
+           (not (eq .chezmoi.arch "amd64"))) }}
+diff-formatter = "delta"
+{{- else }}
+{{- /* intel macs don't get delta */}}
+diff-formatter = ":color-words"
+{{- end }}

@@ -69,17 +69,19 @@ zoxide = "latest"
 {{- end -}}
 {{ if (or (eq .chezmoi.os "linux")
           (not (eq .chezmoi.arch "amd64"))) -}}
-{{/* packages which don't build for intel macs */}}
+{{/* everywhere except intel macs, which these don't build for */}}
 "github:chronologos/lightjj" = "latest"
+{{- /* jj/conf.d/jjui.toml.tmpl uses delta under this same condition */}}
+delta = "latest"
 {{- end }}
 {{- if eq .chezmoi.os "linux" }}
+{{- /* linux only */}}
 btop = "latest"
-delta = "latest"
 fd = "latest"
 # mbx points its linker selection at this install, so mise owns the version
 "github:wild-linker/wild" = "latest"
 {{- else }}
-{{/* the aqua registry's 1password cli isn't signed correctly for linux */}}
+{{- /* macs only: the aqua registry's 1password cli isn't signed correctly for linux */}}
 op = "latest"
 {{- end }}
 

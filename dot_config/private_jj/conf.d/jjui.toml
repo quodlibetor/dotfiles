@@ -1,6 +1,0 @@
-#:schema https://docs.jj-vcs.dev/latest/config-schema.json
---when.environments = ["JJUI"]
-
-[ui]
-# diff-formatter = ":color-words"
-diff-formatter = "delta"

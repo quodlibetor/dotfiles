@@ -62,6 +62,36 @@ return {
       "#edc658",
     },
   },
+  -- via https://rootloops.sh?sugar=7&colors=6&sogginess=4&flavor=1&fruit=0&milk=1
+  dark_cherry = {
+    foreground = "#ebcdd5",
+    background = "#321921",
+    cursor_bg = "#ca8d9f",
+    cursor_border = "#e5bfc9",
+    cursor_fg = "#321921",
+    selection_bg = "#ebcdd5",
+    selection_fg = "#321921",
+    ansi = {
+      "#4e2a35",
+      "#d97780",
+      "#7aa860",
+      "#bc904f",
+      "#6b9bd9",
+      "#b77ed1",
+      "#52a9a9",
+      "#ca8d9f",
+    },
+    brights = {
+      "#7e495a",
+      "#e6949a",
+      "#8ebf73",
+      "#d3a563",
+      "#88b1e5",
+      "#c899de",
+      "#63c0bf",
+      "#e5bfc9",
+    },
+  },
   -- https://rootloops.sh/?sugar=7&colors=6&sogginess=4&flavor=2&fruit=0&milk=0
   -- Accents darkened in OKLCH to 5.5:1 (normal) / 4.5:1 (bright), and bright
   -- black (dim text) to 3:1, against the background, so wezterm.lua's
@@ -126,6 +156,39 @@ return {
       "#a64da0",
       "#087b8a",
       "#29220e",
+    },
+  },
+  -- via https://rootloops.sh?sugar=7&colors=6&sogginess=4&flavor=1&fruit=0&milk=2
+  -- Accents darkened in OKLCH to 5.5:1 (normal) / 4.5:1 (bright), and bright
+  -- black (dim text) to 3:1, against the background, so wezterm.lua's
+  -- text_min_contrast_ratio leaves them alone.
+  light_cherry = {
+    foreground = "#1d0c11",
+    background = "#f4e2e7",
+    cursor_bg = "#774454",
+    cursor_border = "#3e202a",
+    cursor_fg = "#f4e2e7",
+    selection_bg = "#1d0c11",
+    selection_fg = "#f4e2e7",
+    ansi = {
+      "#ecd0d8",
+      "#973c48",
+      "#3b651e",
+      "#7b5203",
+      "#2e5b95",
+      "#7a4392",
+      "#006566",
+      "#774454",
+    },
+    brights = {
+      "#ac7485",
+      "#9c5159",
+      "#467329",
+      "#8a5f18",
+      "#436999",
+      "#835697",
+      "#007474",
+      "#3e202a",
     },
   },
   -- pineapple with its base colors rotated to OKLCH hue 320 (purple); accents shared

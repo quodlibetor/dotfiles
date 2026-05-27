@@ -21,11 +21,11 @@ vim.api.nvim_create_autocmd("FileType", {
   end,
 })
 
--- Switch modus theme variant when background option changes
+-- Switch to the light/dark variant when background option changes
 vim.api.nvim_create_autocmd("OptionSet", {
   pattern = "background",
   callback = function()
-    vim.cmd.colorscheme(vim.o.background == "light" and "modus_operandi" or "modus_vivendi")
+    vim.cmd.colorscheme(require("config.theme").colorscheme())
   end,
 })
 

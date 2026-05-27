@@ -104,8 +104,8 @@ local THEME_SETS = {
     light = { "Silk Light (base16)", "zenwritten_light", "Catppuccin Latte" }, -- or 'Modus-Operandi-Tinted'
   },
   root_loops = {
-    dark = { "dark_pineapple", "dark_blueberry", "dark_grape" },
-    light = { "light_pineapple", "light_blueberry", "light_grape" },
+    dark = { "dark_cherry", "dark_blueberry", "dark_grape" },
+    light = { "light_cherry", "light_blueberry", "light_grape" },
   },
 }
 local THEME_SET = "root_loops"

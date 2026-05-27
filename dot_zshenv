@@ -18,6 +18,10 @@ if [[ -n "${ZSH_VERSION:-}" && -z "${BASH_VERSION:-}" ]]; then
             break
         fi
     done
+    # gnu tools ahead of bsd tools
+    if [[ -d "/opt/homebrew/opt/grep/libexec/gnubin" ]]; then
+        extra_path+="/opt/homebrew/opt/grep/libexec/gnubin"
+    fi
     export path=(
         "${extra_path[@]}"
         $path

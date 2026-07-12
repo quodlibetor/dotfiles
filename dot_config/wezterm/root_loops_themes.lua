@@ -63,6 +63,9 @@ return {
     },
   },
   -- https://rootloops.sh/?sugar=7&colors=6&sogginess=4&flavor=2&fruit=0&milk=0
+  -- Accents darkened in OKLCH to 5.5:1 (normal) / 4.5:1 (bright), and bright
+  -- black (dim text) to 3:1, against the background, so wezterm.lua's
+  -- text_min_contrast_ratio leaves them alone.
   light_blueberry = {
     foreground = "#011519",
     background = "#baf3fe",
@@ -73,26 +76,29 @@ return {
     selection_fg = "#baf3fe",
     ansi = {
       "#87ebfc",
-      "#e96e5d",
-      "#4fb069",
-      "#b6952e",
-      "#7793ef",
-      "#da62d2",
-      "#32aabc",
+      "#a83226",
+      "#056b30",
+      "#715902",
+      "#4056ac",
+      "#9d2498",
+      "#016673",
       "#0d616d",
     },
     brights = {
-      "#23bbd0",
-      "#f38e7e",
-      "#5cc979",
-      "#cfaa38",
-      "#93abf4",
-      "#e587dd",
-      "#3fc1d6",
+      "#0693a4",
+      "#aa4d40",
+      "#067a37",
+      "#816605",
+      "#5266a9",
+      "#9f4799",
+      "#007484",
       "#033138",
     },
   },
   -- https://rootloops.sh?sugar=7&colors=8&sogginess=5&flavor=2&fruit=3&milk=
+  -- Accents darkened in OKLCH to 5.5:1 (normal) / 4.5:1 (bright), and bright
+  -- black (dim text) to 3:1, against the background, so wezterm.lua's
+  -- text_min_contrast_ratio leaves them alone.
   light_pineapple = {
     foreground = "#080602",
     background = "#f8f3e6",
@@ -103,23 +109,86 @@ return {
     selection_fg = "#f8f3e6",
     ansi = {
       "#eee2c2",
+      "#af392c",
+      "#057132",
+      "#785f02",
+      "#455cb3",
+      "#a42c9e",
+      "#016c7a",
+      "#5e502a",
+    },
+    brights = {
+      "#a18a4f",
+      "#b15345",
+      "#06813a",
+      "#886c05",
+      "#586cb0",
+      "#a64da0",
+      "#087b8a",
+      "#29220e",
+    },
+  },
+  -- pineapple with its base colors rotated to OKLCH hue 320 (purple); accents shared
+  dark_grape = {
+    foreground = "#f3c0ff",
+    background = "#2b1a2f",
+    cursor_bg = "#c385d1",
+    cursor_border = "#f0aeff",
+    cursor_fg = "#2b1a2f",
+    selection_bg = "#f3c0ff",
+    selection_fg = "#2b1a2f",
+    ansi = {
+      "#452c4a",
       "#e96e5d",
       "#4fb069",
       "#b6952e",
       "#7793ef",
       "#da62d2",
       "#32aabc",
-      "#5e502a",
+      "#c385d1",
     },
     brights = {
-      "#c0a96d",
+      "#714b79",
       "#f38e7e",
       "#5cc979",
       "#cfaa38",
       "#93abf4",
       "#e587dd",
       "#3fc1d6",
-      "#29220e",
+      "#f0aeff",
+    },
+  },
+  -- pineapple with its base colors rotated to OKLCH hue 320 (purple).
+  -- Accents darkened in OKLCH to 5.5:1 (normal) / 4.5:1 (bright), and bright
+  -- black (dim text) to 3:1, against the background, so wezterm.lua's
+  -- text_min_contrast_ratio leaves them alone.
+  light_grape = {
+    foreground = "#080509",
+    background = "#f9f0fb",
+    cursor_bg = "#604765",
+    cursor_border = "#2a1d2d",
+    cursor_fg = "#f9f0fb",
+    selection_bg = "#080509",
+    selection_fg = "#f9f0fb",
+    ansi = {
+      "#f0daf5",
+      "#ae382b",
+      "#057132",
+      "#775e01",
+      "#445bb2",
+      "#a42c9e",
+      "#016c7a",
+      "#604765",
+    },
+    brights = {
+      "#a67faf",
+      "#b15345",
+      "#04803a",
+      "#886c05",
+      "#586cb0",
+      "#a64da0",
+      "#067a8a",
+      "#2a1d2d",
     },
   },
 }

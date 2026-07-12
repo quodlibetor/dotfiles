@@ -89,26 +89,44 @@ local function get_appearance()
   if wezterm.gui then
     return wezterm.gui.get_appearance()
   end
-  return 'Dark'
+  return "Dark"
 end
 
--- Returns (local_theme, remote_theme). Local panes get pineapple,
--- coder SSH panes get blueberry so remote panes are visually distinct.
+-- Each entry is { local_theme, coder_theme, spidroin_theme }: local panes get
+-- the first, coder SSH panes the second, spidroin SSH panes the third, so
+-- remote panes stay visually distinct.
+-- The root_loops sets come from root_loops_themes.lua, registered as
+-- config.color_schemes below; the builtin sets ship with wezterm.
+-- Switch palettes by changing THEME_SET on the line below.
+local THEME_SETS = {
+  builtin = {
+    dark = { "City Lights (Gogh)", "Modus-Vivendi-Tinted", "Catppuccin Mocha" },
+    light = { "Silk Light (base16)", "zenwritten_light", "Catppuccin Latte" }, -- or 'Modus-Operandi-Tinted'
+  },
+  root_loops = {
+    dark = { "dark_pineapple", "dark_blueberry", "dark_grape" },
+    light = { "light_pineapple", "light_blueberry", "light_grape" },
+  },
+}
+local THEME_SET = "root_loops"
+
 local function scheme_for_appearance(appearance)
-  if appearance:find('Dark') then
-    return 'dark_pineapple', 'dark_blueberry'
-  else
-    return 'light_pineapple', 'light_blueberry'
-  end
+  local set = THEME_SETS[THEME_SET]
+  local pair = appearance:find("Dark") and set.dark or set.light
+  return pair[1], pair[2], pair[3]
 end
 
-local theme, remote_theme = scheme_for_appearance(get_appearance())
+local theme, coder_theme, spidroin_theme = scheme_for_appearance(get_appearance())
 
-wezterm.on('window-focus-changed', function(window, pane)
+wezterm.on("window-focus-changed", function(window, pane)
   local conf = window:get_config_overrides() or {}
   local domain_name = pane:get_domain_name()
   if domain_name and domain_name:find("coder") then
-    conf['color_scheme'] = remote_theme
+    conf["color_scheme"] = coder_theme
+  elseif domain_name and domain_name:find("spidroin") then
+    conf["color_scheme"] = spidroin_theme
+  else
+    conf["color_scheme"] = nil
   end
   window:set_config_overrides(conf)
 end)
@@ -125,11 +143,11 @@ local tabline = wezterm.plugin.require("https://github.com/michaelbrusegard/tabl
 local tabline_opts = {
   options = {
     icons_enabled = true,
-    -- Pass the theme table directly; tabline only auto-resolves
-    -- builtin scheme names, not ones registered via config.color_schemes.
-    -- Table themes need tabline >= v1.5; older clones reject them, which
-    -- setup_tabline below recovers from.
-    theme = root_loops_themes[theme],
+    -- tabline auto-resolves builtin scheme names but not ones registered
+    -- via config.color_schemes, so Root Loops themes have to be handed over
+    -- as a table. Table themes need tabline >= v1.5; older clones reject
+    -- them, which setup_tabline below recovers from.
+    theme = root_loops_themes[theme] or theme,
     color_overrides = {},
     section_separators = {
       left = wezterm.nerdfonts.pl_left_hard_divider,
@@ -145,25 +163,25 @@ local tabline_opts = {
     },
   },
   sections = {
-    tabline_a = { 'hostname' },
-    tabline_b = { 'workspace' },
-    tabline_c = { ' ' },
+    tabline_a = { "hostname" },
+    tabline_b = { "workspace" },
+    tabline_c = { " " },
     tab_active = {
-      { 'zoomed', padding = 0 },
-      '✨',
-      'index',
+      { "zoomed", padding = 0 },
+      "✨",
+      "index",
       git_root_dir,
-      ' ✨',
+      " ✨",
     },
     tab_inactive = {
-      'index',
-      { 'process', padding = { left = 0, right = 1 } },
-      '-> ',
+      "index",
+      { "process", padding = { left = 0, right = 1 } },
+      "-> ",
       git_root_dir,
     },
     tabline_x = {}, --'ram', 'cpu' },
     tabline_y = {}, --'datetime', 'battery' },
-    tabline_z = { 'hostname' },
+    tabline_z = { "hostname" },
   },
   extensions = {},
 }
@@ -180,17 +198,25 @@ end
 
 if not pcall(setup_tabline) then
   wezterm.log_error(
-    'tabline rejected the theme table (plugin clone is likely stale); '
-      .. 'falling back to a builtin scheme. Fix with wezterm.plugin.update_all().'
+    "tabline rejected the theme table (plugin clone is likely stale); "
+      .. "falling back to a builtin scheme. Fix with wezterm.plugin.update_all()."
   )
-  tabline_opts.options.theme = 'Catppuccin Mocha'
+  tabline_opts.options.theme = "Catppuccin Mocha"
   if not pcall(setup_tabline) then
-    wezterm.log_error('tabline setup failed entirely; continuing without a tabline.')
+    wezterm.log_error("tabline setup failed entirely; continuing without a tabline.")
   end
 end
 config.font = wezterm.font("JetBrains Mono")
 
 config.color_scheme = theme
+-- Lighten or darken text that's too close to its background (WCAG ratio).
+-- About 3 rather than the usual 4.5 so dim text (bright black: autosuggestions,
+-- comments) can stay visibly fainter than normal text. The light themes'
+-- colors are tuned to clear 3; 2.9 leaves margin for wezterm's contrast math
+-- differing slightly from the tuning script's. See root_loops_themes.lua.
+config.text_min_contrast_ratio = 2.9
+-- Text under the cursor has no reason to be faint, so hold it to 4.5.
+config.reverse_video_cursor_min_contrast = 4.5
 config.use_ime = false
 config.send_composed_key_when_right_alt_is_pressed = false
 config.term = "wezterm"
@@ -216,6 +242,15 @@ config.ssh_domains = {
     username = "coder",
   },
 }
+-- Per-host extra domains; only some hosts get this file (see .chezmoiignore).
+local has_host_domains, host_domains = pcall(require, "host_ssh_domains")
+if has_host_domains then
+  for _, domain in ipairs(host_domains) do
+    table.insert(config.ssh_domains, domain)
+  end
+elseif not tostring(host_domains):find("module 'host_ssh_domains' not found", 1, true) then
+  wezterm.log_error("host_ssh_domains.lua failed to load: " .. tostring(host_domains))
+end
 config.keys = {
   {
     key = "r",
@@ -225,7 +260,7 @@ config.keys = {
   -- These two also depend on the `send_compose_key..` setting above so that
   -- opt-b and opt-f mean forward/backward word instead of greek letters
   -- Make Option-Left equivalent to Alt-b which many line editors interpret as backward-word
-  { key = "LeftArrow",  mods = "OPT", action = wezterm.action({ SendString = "\x1bb" }) },
+  { key = "LeftArrow", mods = "OPT", action = wezterm.action({ SendString = "\x1bb" }) },
   -- Make Option-Right equivalent to Alt-f; forward-word
   { key = "RightArrow", mods = "OPT", action = wezterm.action({ SendString = "\x1bf" }) },
   -- On Linux, keyd turns Cmd-C/Cmd-V into Ctrl-Insert/Shift-Insert, which

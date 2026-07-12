@@ -14,3 +14,7 @@ scratch
 .local/bin/claude-task-scope
 .config/systemd/user/app-gnome-org.wezfurlong.wezterm-.scope.d
 {{ end }}
+
+{{ if ne .chezmoi.hostname "eloa3" }}
+.config/wezterm/host_ssh_domains.lua
+{{ end }}

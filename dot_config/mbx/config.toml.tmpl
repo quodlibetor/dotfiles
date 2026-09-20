@@ -33,4 +33,14 @@ enabled = true
 # that is missing is an error rather than a fallback, hence the stat.
 [linker]
 default = "path:{{ $wild }}"
+
+# wild only emits ELF, so wasm keeps rustc's own linker: rust-lld in wasm-ld mode, the one
+# real wasm linker. mbx only picks per-target inside a profile table (no cross-profile
+# form), so every standard profile repeats it; custom profiles map onto these.
+{{- range list "dev" "release" "bench" }}
+
+[linker.profiles.{{ . }}]
+default = "path:{{ $wild }}"
+wasm32-unknown-unknown = "system"
+{{- end }}
 {{- end }}

@@ -1,4 +1,5 @@
+sourceDir = {{ .chezmoi.sourceDir | quote }}
+
 [merge]
 command = "nvim"
 args = ["-d", "{{ "{{" }} .Destination {{ "}}" }}", "{{ "{{" }} .Source {{ "}}" }}", "{{ "{{" }} .Target {{ "}}" }}"]
-

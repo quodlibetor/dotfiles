@@ -1,0 +1,52 @@
+{{ if and (eq .chezmoi.os "linux") (lookPath "gnome-shell") (lookPath "gsettings") -}}
+#!/usr/bin/env bash
+# GNOME settings that keyd/default.conf depends on. Re-runs whenever this
+# file changes.
+set -euo pipefail
+
+# keyd sends Super for Cmd-Tab and Cmd-Space; a stray Super press/release
+# must not open the overview.
+gsettings set org.gnome.mutter overlay-key ''
+# keyd sends Super+/ for Cmd-Space; open the overview search (Spotlight).
+gsettings set org.gnome.shell.keybindings toggle-overview "['<Super>slash']"
+
+# Rectangle's window keys (but H/L for left/right halves), on Ubuntu's
+# Tiling Assistant. keyd sends Ctrl-Option as Ctrl-Alt. Its Super defaults
+# are unreachable under keyd.
+ta=org.gnome.shell.extensions.tiling-assistant
+if gsettings list-schemas | grep -qx "$ta"; then
+  gsettings set "$ta" tile-left-half "['<Control><Alt>h']"
+  gsettings set "$ta" tile-right-half "['<Control><Alt>l']"
+  gsettings set "$ta" tile-top-half "['<Control><Alt>Up']"
+  gsettings set "$ta" tile-bottom-half "['<Control><Alt>Down']"
+  gsettings set "$ta" tile-topleft-quarter "['<Control><Alt>u']"
+  gsettings set "$ta" tile-topright-quarter "['<Control><Alt>i']"
+  gsettings set "$ta" tile-bottomleft-quarter "['<Control><Alt>j']"
+  gsettings set "$ta" tile-bottomright-quarter "['<Control><Alt>k']"
+  gsettings set "$ta" tile-maximize "['<Control><Alt>Return']"
+  gsettings set "$ta" center-window "['<Control><Alt>c']"
+  gsettings set "$ta" restore-window "['<Control><Alt>BackSpace']"
+  # Rectangle just moves the window; don't offer to fill the free space.
+  gsettings set "$ta" enable-tiling-popup false
+
+  # Free Ctrl-Alt-arrows from workspace switching for the tiling keys above.
+  wm=org.gnome.desktop.wm.keybindings
+  gsettings set "$wm" switch-to-workspace-left "['<Super>Page_Up', '<Super>KP_Prior', '<Super><Alt>Left']"
+  gsettings set "$wm" switch-to-workspace-right "['<Super>Page_Down', '<Super>KP_Next', '<Super><Alt>Right']"
+  gsettings set "$wm" switch-to-workspace-up "[]"
+  gsettings set "$wm" switch-to-workspace-down "[]"
+fi
+
+# Focus follows mouse, but stays put over the desktop. The
+# pointer-follows-focus extension keeps keyboard focus changes (app
+# switching, tiling) from being undone by the window under the pointer.
+gsettings set org.gnome.desktop.wm.preferences focus-mode 'sloppy'
+python3 - pointer-follows-focus@dotfiles <<'EOF'
+import ast, subprocess, sys
+key = ["org.gnome.shell", "enabled-extensions"]
+cur = subprocess.check_output(["gsettings", "get", *key], text=True).strip()
+exts = ast.literal_eval(cur.removeprefix("@as "))
+if sys.argv[1] not in exts:
+    subprocess.check_call(["gsettings", "set", *key, str(exts + [sys.argv[1]])])
+EOF
+{{ end -}}

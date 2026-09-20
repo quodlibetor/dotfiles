@@ -1,5 +1,10 @@
 install-base
 install.sh
+keyd
 legacy
 scratch
 .local/bin/README-GIT-STACK.md
+
+{{ if not (lookPath "gnome-shell") }}
+.local/share/gnome-shell/extensions/pointer-follows-focus@dotfiles
+{{ end }}

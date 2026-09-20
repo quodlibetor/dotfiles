@@ -1,0 +1,29 @@
+{{/* Only on GNOME desktops: the config sends GNOME shortcuts, and ssh-only
+     Linux machines don't want keyd. */ -}}
+{{ if and (eq .chezmoi.os "linux") (lookPath "gnome-shell") -}}
+#!/usr/bin/env bash
+# Install keyd/default.conf (source-only, not a chezmoi target) as the
+# system keyd config and reload.
+# keyd runs as root and its config can run commands (command()), so it is
+# copied into root-owned /etc rather than symlinked to a user-writable file.
+# The config is embedded below, so chezmoi re-runs this whenever it changes.
+set -euo pipefail
+
+if command -v keyd.rvaiya >/dev/null; then
+  keyd=keyd.rvaiya # Debian/Ubuntu package name
+elif command -v keyd >/dev/null; then
+  keyd=keyd
+elif command -v apt-get >/dev/null; then
+  sudo apt-get install -y keyd
+  keyd=keyd.rvaiya
+else
+  echo "keyd is not installed; install it and re-run chezmoi apply" >&2
+  exit 1
+fi
+
+sudo install -D -m 0644 /dev/stdin /etc/keyd/default.conf <<'KEYD_CONF'
+{{ include "keyd/default.conf" -}}
+KEYD_CONF
+sudo systemctl enable --now keyd
+sudo "$keyd" reload
+{{ end -}}

@@ -101,3 +101,4 @@ LW_DOCTOR_SKIP=1
 LW_PROFILE_SKIP="nvm pyenv goenv"
 
 unset __cmd_exists
+. "$HOME/.cargo/env"

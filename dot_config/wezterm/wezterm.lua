@@ -195,6 +195,10 @@ config.use_ime = false
 config.send_composed_key_when_right_alt_is_pressed = false
 config.term = "wezterm"
 config.default_prog = { "zsh" } -- don't launch as a login shell
+-- Run panes in a local mux server so they survive the GUI crashing; the
+-- GUI starts the server on first launch and reattaches on later ones.
+config.unix_domains = { { name = "unix" } }
+config.default_gui_startup_args = { "connect", "unix" }
 config.ssh_domains = {
   {
     -- This name identifies the domain
@@ -224,6 +228,22 @@ config.keys = {
   { key = "LeftArrow",  mods = "OPT", action = wezterm.action({ SendString = "\x1bb" }) },
   -- Make Option-Right equivalent to Alt-f; forward-word
   { key = "RightArrow", mods = "OPT", action = wezterm.action({ SendString = "\x1bf" }) },
+  -- On Linux, keyd turns Cmd-C/Cmd-V into Ctrl-Insert/Shift-Insert, which
+  -- wezterm defaults to the primary selection; use the clipboard like
+  -- every other app.
+  { key = "Insert", mods = "CTRL",  action = act.CopyTo("Clipboard") },
+  { key = "Insert", mods = "SHIFT", action = act.PasteFrom("Clipboard") },
+  -- Cmd-Shift tab keys that work on both OSes. On Linux keyd sends Cmd as
+  -- Ctrl, and plain Ctrl-T/W/N must reach the shell, so Cmd-Shift-T/W/N
+  -- arrive as Ctrl-Shift-T/W/N, which are wezterm defaults. These add the
+  -- same keys on macOS, and Cmd-Shift-[/] (a macOS default) on Linux.
+  { key = "t", mods = "CMD|SHIFT",  action = act.SpawnTab("CurrentPaneDomain") },
+  { key = "w", mods = "CMD|SHIFT",  action = act.CloseCurrentTab({ confirm = true }) },
+  { key = "n", mods = "CMD|SHIFT",  action = act.SpawnWindow },
+  { key = "[", mods = "CTRL|SHIFT", action = act.ActivateTabRelative(-1) },
+  { key = "{", mods = "CTRL|SHIFT", action = act.ActivateTabRelative(-1) },
+  { key = "]", mods = "CTRL|SHIFT", action = act.ActivateTabRelative(1) },
+  { key = "}", mods = "CTRL|SHIFT", action = act.ActivateTabRelative(1) },
   {
     key = "-",
     mods = "CTRL",
@@ -260,6 +280,16 @@ config.keys = {
     }),
   },
 }
+-- On Linux keyd sends Cmd-1..9 as Alt-1..9 (browser tab switching), so
+-- make them switch tabs here too, like Cmd-1..9 on macOS. Not on macOS,
+-- where Option-digits type characters.
+if wezterm.target_triple:find("linux") then
+  for i = 1, 8 do
+    table.insert(config.keys, { key = tostring(i), mods = "ALT", action = act.ActivateTab(i - 1) })
+  end
+  -- 9 is the last tab, matching wezterm's Cmd-9 default
+  table.insert(config.keys, { key = "9", mods = "ALT", action = act.ActivateTab(-1) })
+end
 config.mouse_bindings = {
   {
     event = { Down = { streak = 3, button = "Left" } },

@@ -68,6 +68,12 @@ elif [[ $OS == linux ]]; then
 
     install=()
 
+    # mbx links host binaries through wild with clang as the driver (see
+    # ~/.config/mbx/config.toml); it needs clang on PATH or host links fail.
+    if ! which clang >/dev/null 2>&1 ; then
+        install+=(clang)
+    fi
+
     if ! which wezterm >/dev/null 2>&1 ; then
         echo "installing wezterm"
         runv curl -fL https://github.com/wez/wezterm/releases/download/nightly/wezterm-nightly.Ubuntu22.04.deb -o /tmp/wezterm-nightly.deb || true

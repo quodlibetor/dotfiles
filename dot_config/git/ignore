@@ -61,9 +61,11 @@ dist/
 
 .mise.local.toml
 
-CLAUDE.md
 CLAUDE.local.md
 .claude/*
+AGENTS.local.md
+.agents/*
+.codex/*
 
 **/.claude/settings.local.json
 .mcp.json

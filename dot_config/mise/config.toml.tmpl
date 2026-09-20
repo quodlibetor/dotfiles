@@ -1,6 +1,7 @@
 [settings]
 experimental = true
 go_set_gobin = true
+github = { use_git_credentials = true, credential_command = "gh auth token" }
 
 [wrappers]
 cargo = { command = "mbx", env = { MBX_CARGO_SHIM_MODE = "1" } }
@@ -21,9 +22,11 @@ cargo = { command = "mbx", env = { MBX_CARGO_SHIM_MODE = "1" } }
 "github:michel-kraemer/zsh-patina" = "latest"
 "github:quodlibetor/git-instafix" = "latest"
 "github:quodlibetor/s3glob" = "latest"
+"github:subamanis/mezura" = "latest"
 "github:terrastruct/d2" = "latest"
 "go:github.com/go-delve/delve/cmd/dlv" = "latest"
 "go:golang.org/x/tools/gopls" = "latest"
+"npm:@openai/codex" = "latest"
 "pipx:git-delete-merged-branches" = "latest"
 "pipx:ruff" = "latest"
 bat = "latest"
@@ -41,7 +44,6 @@ jq = "latest"
 k9s = "latest"
 mr-boxington = { version = "latest", minimum_release_age = "0m", postinstall = "mbx setup --yes" }
 node = "latest"
-op = "latest"
 python = "latest"
 ripgrep = { version = "latest", exe = "rg" }
 semgrep = "latest"
@@ -72,6 +74,9 @@ delta = "latest"
 fd = "latest"
 # mbx points its linker selection at this install, so mise owns the version
 "github:wild-linker/wild" = "latest"
+{{- else }}
+{{/* the aqua registry's 1password cli isn't signed correctly for linux */}}
+op = "latest"
 {{- end }}
 
 # Written by `mbx setup`: puts mbx's cargo shim ahead of rustup's in every mise scope.

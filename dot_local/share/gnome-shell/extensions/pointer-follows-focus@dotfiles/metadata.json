@@ -1,0 +1,6 @@
+{
+  "uuid": "pointer-follows-focus@dotfiles",
+  "name": "Pointer follows focus",
+  "description": "Moves the pointer into the focused window when another window is under it, so focus-follows-mouse doesn't undo keyboard focus changes (app switching, tiling).",
+  "shell-version": ["50"]
+}

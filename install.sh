@@ -23,6 +23,25 @@ bash "${script_dir}/install-base" || true
 #     unset chezmoi_install_script bin_dir
 # fi
 
+if ! which rustc >/dev/null 2>&1; then
+    echo "installing rust"
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+fi
+
+if ! which mise >/dev/null 2>&1; then
+    echo "installing mise"
+    if which curl >/dev/null 2>&1; then
+        curl https://mise.run | sh
+    elif which wget >/dev/null 2>&1; then
+        wget -O- https://mise.run | sh
+    else
+        echo "ERROR: mise not installed and unable to install"
+    fi
+    export PATH="$HOME/.local/bin:$PATH"
+    eval "$(~/.local/bin/mise activate bash)"
+    mise use -g chezmoi
+fi
+
 set -- init --apply --no-tty --no-pager --keep-going --source="${script_dir}"
 
 echo "Running 'chezmoi $*'" >&2

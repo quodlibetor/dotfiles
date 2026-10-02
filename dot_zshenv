@@ -89,6 +89,13 @@ elif __cmd_exists xclip ; then
   COPY_COMMAND=xclip
 fi
 
+# Run each command claude runs in its own oomd-killable cgroup; see
+# claude-task-scope. Needs a systemd user manager, so not on macOS or in
+# containers.
+if [[ -S "${XDG_RUNTIME_DIR:-/run/user/$UID}/systemd/private" ]] && __cmd_exists systemd-run && __cmd_exists claude-task-scope; then
+    export CLAUDE_CODE_SHELL_PREFIX=claude-task-scope
+fi
+
 export RIPGREP_CONFIG_PATH="$HOME/.config/ripgreprc"
 
 export GIT_INSTAFIX_UPSTREAM=origin/main

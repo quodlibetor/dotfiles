@@ -1,0 +1,11 @@
+#!/bin/sh
+# CLAUDE_CODE_SHELL_PREFIX target (set in .zshenv). Claude Code runs every
+# Bash-tool command and hook as `claude-task-scope '<shell script>'`.
+#
+# Run each one in its own transient scope under claude-tasks.slice. systemd-oomd
+# kills whole cgroups, so without this a runaway test suite shares a cgroup
+# with the terminal and every claude session, and oomd kills all of them
+# together. In its own scope it is the candidate oomd picks, and the claude
+# session just sees the command die.
+exec systemd-run --user --scope --quiet --collect --slice=claude-tasks.slice \
+  -- "${SHELL:-/bin/sh}" -c "$1"

@@ -1,0 +1,61 @@
+{{/* Sized for spidroin (96G RAM, 1.9T disk, runs huge e2e suites); other
+     machines keep the distro defaults. */ -}}
+{{ if eq .chezmoi.hostname "spidroin" -}}
+#!/usr/bin/env bash
+# Let memory-hungry test runs use the RAM before systemd-oomd starts killing:
+# compressed swap (zswap) in front of a 32G swapfile, and oomd only acting on
+# much heavier, longer pressure than Ubuntu's 50% for 20s. The kernel OOM
+# killer is still the backstop. Re-runs whenever this script changes.
+set -euo pipefail
+
+swapfile=/swap.img
+swap_size=32G
+
+# zswap: compress pages in RAM before writing them to the swapfile. The kernel
+# flag makes it stick across reboots; sysfs turns it on now.
+sudo install -D -m 0644 /dev/stdin /etc/default/grub.d/90-zswap.cfg <<'GRUB'
+GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT zswap.enabled=1 zswap.compressor=zstd zswap.max_pool_percent=25"
+GRUB
+sudo update-grub
+echo zstd | sudo tee /sys/module/zswap/parameters/compressor >/dev/null
+echo 25 | sudo tee /sys/module/zswap/parameters/max_pool_percent >/dev/null
+echo Y | sudo tee /sys/module/zswap/parameters/enabled >/dev/null
+
+# Swapping to zswap is cheap, so prefer it over dropping page cache.
+sudo install -D -m 0644 /dev/stdin /etc/sysctl.d/90-swappiness.conf <<'SYSCTL'
+vm.swappiness = 100
+SYSCTL
+sudo sysctl -q -p /etc/sysctl.d/90-swappiness.conf
+
+# Grow the swapfile. Turn the new one on before the old one off, so the old
+# one's pages move to swap instead of RAM.
+want=$(numfmt --from=iec "$swap_size")
+have=$(sudo stat -c %s "$swapfile" 2>/dev/null || echo 0)
+if [[ "$have" -lt "$want" ]]; then
+  sudo swapoff "$swapfile.new" 2>/dev/null || true
+  sudo rm -f "$swapfile.new"
+  sudo fallocate -l "$swap_size" "$swapfile.new"
+  sudo chmod 600 "$swapfile.new"
+  sudo mkswap -q "$swapfile.new"
+  sudo swapon "$swapfile.new"
+  if grep -q "^${swapfile}[[:space:]]" /proc/swaps; then
+    sudo swapoff "$swapfile"
+  fi
+  sudo mv "$swapfile.new" "$swapfile"
+  grep -q "^${swapfile}[[:space:]]" /etc/fstab \
+    || echo "$swapfile none swap sw 0 0" | sudo tee -a /etc/fstab >/dev/null
+fi
+
+# systemd-oomd: Ubuntu kills the biggest user cgroup at 50% memory pressure
+# for 20s, which fired several times a day here.
+sudo install -D -m 0644 /dev/stdin /etc/systemd/system/user@.service.d/90-oomd-pressure.conf <<'UNIT'
+[Service]
+ManagedOOMMemoryPressureLimit=80%
+UNIT
+sudo install -D -m 0644 /dev/stdin /etc/systemd/oomd.conf.d/90-pressure-duration.conf <<'OOMD'
+[OOM]
+DefaultMemoryPressureDurationSec=30s
+OOMD
+sudo systemctl daemon-reload
+sudo systemctl restart systemd-oomd
+{{ end -}}

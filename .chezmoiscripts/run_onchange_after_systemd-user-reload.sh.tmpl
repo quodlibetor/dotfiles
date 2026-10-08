@@ -6,4 +6,6 @@
 # {{ include "dot_config/systemd/user/app-gnome-org.wezfurlong.wezterm-.scope.d/50-oomd-avoid.conf" | sha256sum }}
 set -euo pipefail
 systemctl --user daemon-reload
+# Applies ~/.config/user-tmpfiles.d; shipped but disabled on Ubuntu.
+systemctl --user enable --now systemd-tmpfiles-clean.timer
 {{ end -}}

@@ -58,4 +58,14 @@ DefaultMemoryPressureDurationSec=30s
 OOMD
 sudo systemctl daemon-reload
 sudo systemctl restart systemd-oomd
+
+# /tmp is tmpfs, so old files there hold RAM until the daily
+# systemd-tmpfiles-clean.timer removes them. Ubuntu's 10d age let test
+# leftovers pile up to many GB. Same filename as /usr/lib/tmpfiles.d/tmp.conf,
+# so this replaces it whole; /var/tmp keeps its default. Clean once now too.
+sudo install -D -m 0644 /dev/stdin /etc/tmpfiles.d/tmp.conf <<'TMPFILES'
+q /tmp 1777 root root 3d
+q /var/tmp 1777 root root 30d
+TMPFILES
+sudo systemd-tmpfiles --clean /etc/tmpfiles.d/tmp.conf
 {{ end -}}

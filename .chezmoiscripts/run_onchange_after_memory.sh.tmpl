@@ -5,49 +5,86 @@
 # Let memory-hungry test runs use the RAM before systemd-oomd starts killing:
 # compressed swap (zswap) in front of a 32G swapfile, and oomd only acting on
 # much heavier, longer pressure than Ubuntu's 50% for 20s. The kernel OOM
-# killer is still the backstop. Re-runs whenever this script changes.
+# killer is still the backstop. Re-runs whenever this script changes, so every
+# step is idempotent.
 set -euo pipefail
 
-swapfile=/swap.img
+swapfile=/swapfile
 swap_size=32G
+
+step() { printf '\n==> memory: %s\n' "$*"; }
 
 # zswap: compress pages in RAM before writing them to the swapfile. The kernel
 # flag makes it stick across reboots; sysfs turns it on now.
+step "Enabling zswap on the kernel command line (update-grub is slow: it probes every disk for other OSes)"
 sudo install -D -m 0644 /dev/stdin /etc/default/grub.d/90-zswap.cfg <<'GRUB'
 GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT zswap.enabled=1 zswap.compressor=zstd zswap.max_pool_percent=25"
 GRUB
 sudo update-grub
+step "Enabling zswap now (zstd, up to 25% of RAM)"
 echo zstd | sudo tee /sys/module/zswap/parameters/compressor >/dev/null
 echo 25 | sudo tee /sys/module/zswap/parameters/max_pool_percent >/dev/null
 echo Y | sudo tee /sys/module/zswap/parameters/enabled >/dev/null
 
 # Swapping to zswap is cheap, so prefer it over dropping page cache.
+step "Setting vm.swappiness=100"
 sudo install -D -m 0644 /dev/stdin /etc/sysctl.d/90-swappiness.conf <<'SYSCTL'
 vm.swappiness = 100
 SYSCTL
 sudo sysctl -q -p /etc/sysctl.d/90-swappiness.conf
 
-# Grow the swapfile. Turn the new one on before the old one off, so the old
-# one's pages move to swap instead of RAM.
+# Swap: one swapfile at $swapfile. The kernel refuses to rename an active
+# swapfile, so it is created under its final name and the old ones (Ubuntu's
+# /swap.img) are retired rather than replaced in place.
+is_active_swap() { awk -v f="$1" 'NR > 1 && $1 == f { found = 1 } END { exit !found }' /proc/swaps; }
 want=$(numfmt --from=iec "$swap_size")
 have=$(sudo stat -c %s "$swapfile" 2>/dev/null || echo 0)
-if [[ "$have" -lt "$want" ]]; then
-  sudo swapoff "$swapfile.new" 2>/dev/null || true
-  sudo rm -f "$swapfile.new"
-  sudo fallocate -l "$swap_size" "$swapfile.new"
-  sudo chmod 600 "$swapfile.new"
-  sudo mkswap -q "$swapfile.new"
-  sudo swapon "$swapfile.new"
-  if grep -q "^${swapfile}[[:space:]]" /proc/swaps; then
+if ! is_active_swap "$swapfile" || [[ "$have" -ne "$want" ]]; then
+  if is_active_swap "$swapfile"; then
+    step "Turning off $swapfile to resize it (slow if it holds a lot: its pages move back into RAM)"
     sudo swapoff "$swapfile"
   fi
-  sudo mv "$swapfile.new" "$swapfile"
-  grep -q "^${swapfile}[[:space:]]" /etc/fstab \
-    || echo "$swapfile none swap sw 0 0" | sudo tee -a /etc/fstab >/dev/null
+  step "Creating and enabling the $swap_size swapfile $swapfile"
+  sudo rm -f "$swapfile"
+  sudo fallocate -l "$swap_size" "$swapfile"
+  sudo chmod 600 "$swapfile"
+  sudo mkswap -q "$swapfile"
+  sudo swapon "$swapfile"
 fi
+
+# Swapfiles to retire: any active or in fstab other than $swapfile.
+mapfile -t old_swapfiles < <(
+  { awk 'NR > 1 && $2 == "file" { print $1 }' /proc/swaps
+    awk '!/^[[:space:]]*#/ && $3 == "swap" && $1 ~ /^\// && $1 !~ /^\/dev\// { print $1 }' /etc/fstab
+  } | grep -vxF "$swapfile" | sort -u
+)
+
+fstab_new=$(mktemp)
+trap 'rm -f "$fstab_new"' EXIT
+awk -v keep="$swapfile" '
+  !/^[[:space:]]*#/ && $3 == "swap" && $1 ~ /^\// && $1 !~ /^\/dev\// && $1 != keep { next }
+  { print }
+  $1 == keep && $3 == "swap" { kept = 1 }
+  END { if (!kept) print keep " none swap sw 0 0" }
+' /etc/fstab >"$fstab_new"
+if ! cmp -s "$fstab_new" /etc/fstab; then
+  step "Pointing /etc/fstab at $swapfile (previous copy saved as /etc/fstab.bak)"
+  sudo cp -p /etc/fstab /etc/fstab.bak
+  sudo install -m 0644 "$fstab_new" /etc/fstab
+fi
+
+for f in "${old_swapfiles[@]}"; do
+  if is_active_swap "$f"; then
+    step "Turning off old swapfile $f (slow if it holds a lot: its pages move back into RAM)"
+    sudo swapoff "$f"
+  fi
+  step "Deleting old swapfile $f"
+  sudo rm -f "$f"
+done
 
 # systemd-oomd: Ubuntu kills the biggest user cgroup at 50% memory pressure
 # for 20s, which fired several times a day here.
+step "Loosening systemd-oomd to 80% memory pressure for 30s"
 sudo install -D -m 0644 /dev/stdin /etc/systemd/system/user@.service.d/90-oomd-pressure.conf <<'UNIT'
 [Service]
 ManagedOOMMemoryPressureLimit=80%
@@ -63,9 +100,12 @@ sudo systemctl restart systemd-oomd
 # systemd-tmpfiles-clean.timer removes them. Ubuntu's 10d age let test
 # leftovers pile up to many GB. Same filename as /usr/lib/tmpfiles.d/tmp.conf,
 # so this replaces it whole; /var/tmp keeps its default. Clean once now too.
+step "Deleting /tmp files untouched for 3 days, now and daily (can take a minute: it walks all of /tmp)"
 sudo install -D -m 0644 /dev/stdin /etc/tmpfiles.d/tmp.conf <<'TMPFILES'
 q /tmp 1777 root root 3d
 q /var/tmp 1777 root root 30d
 TMPFILES
 sudo systemd-tmpfiles --clean /etc/tmpfiles.d/tmp.conf
+
+step "done"
 {{ end -}}

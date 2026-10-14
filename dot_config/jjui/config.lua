@@ -151,12 +151,22 @@ local function short_ids(revset)
   return ids
 end
 
+-- Changes carrying a jj-spr `Pull Request:` trailer, i.e. already pushed.
+-- Same key normalization as trailer_urls, as a revset so jj does the scan.
+local PUSHED = "description(regex-i:'(?m)^[ \\t]*pull[ \\t_-]+request:[ \\t]*https?://')"
+
+-- The furthest non-empty changes above the highlighted one (or itself), so a
+-- trailing empty working copy is left out.
+local function chain_heads(change_id)
+  return "heads((" .. change_id .. ":: ~ empty()) | " .. change_id .. ")"
+end
+
 -- The chain the highlighted change belongs to, as `first::last`: first is
--- where it leaves trunk, last is the furthest non-empty change above it, so a
--- trailing empty working copy is left out. Falls back to the symbolic revset
--- when the chain forks and there is no single answer to name.
+-- where it leaves trunk, last is its chain head. Falls back to the symbolic
+-- revset when the chain forks and there is no single answer to name; root and
+-- tip come back only when it doesn't.
 local function default_chain(change_id)
-  local tip = "heads((" .. change_id .. ":: ~ empty()) | " .. change_id .. ")"
+  local tip = chain_heads(change_id)
   local tips = short_ids(tip)
   if #tips ~= 1 then
     return "trunk().." .. tip
@@ -165,7 +175,90 @@ local function default_chain(change_id)
   if #roots ~= 1 then
     return "trunk().." .. tips[1]
   end
-  return roots[1] .. "::" .. tips[1]
+  return roots[1] .. "::" .. tips[1], roots[1], tips[1]
+end
+
+local function trim(text)
+  return (text:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function edit_revset(value)
+  local revset = input({ title = "jj-spr diff --update-message", prompt = "revset: ", value = value })
+  if not revset or trim(revset) == "" then
+    return nil
+  end
+  return trim(revset)
+end
+
+-- options is a list of { label, revset }; a nil revset means "edit chain".
+local function choose_revset(title, options, chain)
+  local labels = {}
+  for i, option in ipairs(options) do
+    labels[i] = option[1]
+  end
+  local choice = choose({ title = title, options = labels, ordered = true })
+  for _, option in ipairs(options) do
+    if choice == option[1] then
+      return option[2] or edit_revset(chain)
+    end
+  end
+  return nil
+end
+
+-- A forked chain offers the line up to the fork and every branch, preceded
+-- by the pushed prefix when PRs reach a single head. The pushed prefix is left
+-- out when PRs run up more than one branch, since there is no single line to
+-- name.
+local function forked_revset(change_id, chain)
+  local tips = short_ids(chain_heads(change_id))
+  local pushed = short_ids("heads((" .. chain .. ") & " .. PUSHED .. ")")
+  if #tips < 2 then
+    return edit_revset(chain)
+  end
+  local common = {}
+  for i, tip in ipairs(tips) do
+    common[i] = "::" .. tip
+  end
+  local fork = short_ids("heads(" .. table.concat(common, " & ") .. ")")
+  local base = #fork == 1 and short_ids("roots(trunk().." .. fork[1] .. ")") or {}
+  if #base ~= 1 then
+    return edit_revset(chain)
+  end
+  local options = {}
+  if #pushed == 1 then
+    local prefix = base[1] .. "::" .. pushed[1]
+    options[#options + 1] = { "already pushed: " .. prefix, prefix }
+  end
+  if #pushed ~= 1 or pushed[1] ~= fork[1] then
+    local trunk = base[1] .. "::" .. fork[1]
+    options[#options + 1] = { "up to the fork: " .. trunk, trunk }
+  end
+  options[#options + 1] = { "every branch: " .. chain, chain }
+  options[#options + 1] = { "edit revset" }
+  return choose_revset("Chain forks at " .. fork[1], options, chain)
+end
+
+-- The revset to submit for the highlighted change's chain, or nil if the
+-- user backed out. A fully pushed chain needs no question; one whose PRs stop
+-- short of its tip offers the pushed prefix first.
+local function spr_revset(change_id)
+  local chain, root, tip = default_chain(change_id)
+  if not root then
+    return forked_revset(change_id, chain)
+  end
+  local pushed = short_ids("heads((" .. chain .. ") & " .. PUSHED .. ")")
+  if #pushed ~= 1 then
+    return edit_revset(chain)
+  end
+  if pushed[1] == tip then
+    return chain
+  end
+  local prefix = root .. "::" .. pushed[1]
+  return choose_revset("PRs end at " .. pushed[1] .. ", below " .. tip, {
+    { "already pushed: " .. prefix, prefix },
+    { "every non-empty change: " .. chain, chain },
+    { "edit revset" },
+  }, chain)
 end
 
 function setup(config)
@@ -294,35 +387,23 @@ function setup(config)
     desc = "open pull request in $BROWSER",
   })
 
-  -- A change that already has a PR updates just that PR; anything else
-  -- prompts for the revset to submit, prefilled with its chain.
+  -- Submits the highlighted change's whole chain; see spr_revset for which
+  -- part of it.
   config.action("spr-update-message", function()
     local change_id = context.change_id()
     if not change_id or change_id == "" then
       flash({ text = "No change selected", error = true })
       return
     end
-    local description, err = jj("log", "-r", change_id, "--no-graph", "--ignore-working-copy", "-T", "description")
-    if not description then
-      flash({ text = "Failed to read description: " .. (err or "unknown"), error = true })
+    local revset = spr_revset(change_id)
+    if not revset then
       return
-    end
-    local revset = change_id
-    if #trailer_urls(description) == 0 then
-      revset = input({ title = "jj-spr diff --update-message", prompt = "revset: ", value = default_chain(change_id) })
-      if not revset then
-        return
-      end
-      revset = revset:gsub("^%s+", ""):gsub("%s+$", "")
-      if revset == "" then
-        return
-      end
     end
     local message = input({ title = "jj-spr diff -r " .. revset, prompt = "message (empty for none): " })
     if not message then
       return
     end
-    message = message:gsub("^%s+", ""):gsub("%s+$", "")
+    message = trim(message)
     local line = "jj-spr diff --update-message -r " .. shquote(revset)
     if message ~= "" then
       line = line .. " --message " .. shquote(message)

@@ -82,7 +82,7 @@ local LIST_TEMPLATE = table.concat({
   table.concat({
     "coalesce(",
     "self.target().description().first_line(),",
-    'self.target().parents().map(|p| coalesce(p.description().first_line(),',
+    "self.target().parents().map(|p| coalesce(p.description().first_line(),",
     'p.parents().map(|g| g.description().first_line()).join("; "))).join("; "),',
     '"(no description)")',
   }, " "),
@@ -368,7 +368,7 @@ function M.setup(config)
   end, {
     seq = { "w", "a" },
     scope = "revisions",
-    desc = "add workspace on this change (shell follows on exit)",
+    desc = "add workspace and cd",
   })
 
   config.action("workspace-add-keep-cwd", function()
@@ -376,7 +376,7 @@ function M.setup(config)
   end, {
     seq = { "w", "A" },
     scope = "revisions",
-    desc = "add workspace on this change (shell stays put)",
+    desc = "add workspace",
   })
 
   config.action("workspace-switch", function()
@@ -399,7 +399,7 @@ function M.setup(config)
   end, {
     seq = { "w", "s" },
     scope = "revisions",
-    desc = "switch to workspace (shell follows on exit)",
+    desc = "switch and cd",
   })
 
   config.action("workspace-cd", function()
@@ -416,7 +416,7 @@ function M.setup(config)
   end, {
     seq = { "w", "c" },
     scope = "revisions",
-    desc = "quit jjui and cd to workspace",
+    desc = "quit jjui and cd",
   })
 
   config.action("workspace-delete", function()
@@ -458,8 +458,17 @@ function M.setup(config)
 
     local title, delete
     if #found == 1 then
-      local summary = jj("log", "-R", found[1].root, "--ignore-working-copy", "-r", "@", "--no-graph", "-T",
-        'if(empty, "(empty) ", "") ++ coalesce(description.first_line(), "(no description)")')
+      local summary = jj(
+        "log",
+        "-R",
+        found[1].root,
+        "--ignore-working-copy",
+        "-r",
+        "@",
+        "--no-graph",
+        "-T",
+        'if(empty, "(empty) ", "") ++ coalesce(description.first_line(), "(no description)")'
+      )
       title = found[1].name .. " @ " .. (summary or "")
       delete = "forget and rm -rf " .. found[1].root
     else

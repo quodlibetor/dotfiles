@@ -28,6 +28,10 @@ if gsettings list-schemas | grep -qx "$ta"; then
   gsettings set "$ta" restore-window "['<Control><Alt>BackSpace']"
   # Rectangle just moves the window; don't offer to fill the free space.
   gsettings set "$ta" enable-tiling-popup false
+  # Nor does it group adjacent tiles: focusing one window must not raise
+  # the others tiled beside it, and a tile key always gives the exact
+  # half/quarter rather than one adapted to the neighbouring tiles.
+  gsettings set "$ta" disable-tile-groups true
 
   # Free Ctrl-Alt-arrows from workspace switching for the tiling keys above.
   wm=org.gnome.desktop.wm.keybindings

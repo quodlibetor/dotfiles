@@ -203,6 +203,13 @@ reach for `jj undo` / `jj op restore` to fix staleness: both
 rewind the whole repo and clobber the other workspaces' work (see
 *Undoing Operations* in `SKILL.md`).
 
+A rewrite that leaves the trees unchanged does **not** make other
+workspaces stale. `jj describe` on a commit other workspaces sit
+on rebases their commits, but their working copies still match on
+disk, so they need no `update-stale`. Only warn another workspace's
+owner (or agent) about staleness when an ancestor's *content*
+changes: an edit, a squash, or a rebase that changes trees.
+
 ## One live writer per workspace — reap an agent before reusing its tree
 
 A workspace has exactly one working-copy commit, and jj snapshots it on

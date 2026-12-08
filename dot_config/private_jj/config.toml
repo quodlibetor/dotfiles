@@ -6,7 +6,6 @@ name = "Brandon W Maister"
 [ui]
 diff-editor = ":builtin"
 default-command = "lgs"
-revsets-use-glob-by-default = true
 # https://docs.jj-vcs.dev/latest/config/#diff-format
 diff-formatter = "dt"
 
@@ -29,6 +28,9 @@ q = ["util", "exec", "--", "echo", "this isn't vim"]
 # state reconciliation and diffs
 wus = ["workspace", "update-stale"]
 rdc = ["resolve", "--tool=diffconflicts"]
+# built-in (jj 0.47+): conflict markers in $EDITOR; unlike diffconflicts it
+# handles conflicts with more than two sides
+rde = ["resolve", "--tool=:editor"]
 diffweb = ["diff", "--tool=diffedit3"]
 diffb = ["diff", "--tool=:color-words"]
 dt = ["diff", "--tool=dt"]

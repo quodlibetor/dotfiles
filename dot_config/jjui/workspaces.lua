@@ -18,11 +18,6 @@
 
 local M = {}
 
--- Quote a path for the `sh -c` line os.execute() runs.
-local function shquote(text)
-  return "'" .. tostring(text):gsub("'", "'\\''") .. "'"
-end
-
 -- Collapse `.` and `..` in an absolute path. The repo directory is only
 -- reachable as a relative pointer (see repo_root), and jj's -R rejects a path
 -- that still contains them.
@@ -207,25 +202,6 @@ local function record_cd(path)
   return true, nil
 end
 
--- Snapshot a workspace's working copy so nothing on disk is lost with the
--- directory. A stale working copy fails this, and update-stale is what
--- unsticks it.
-local function snapshot(root)
-  local _, err = jj("status", "-R", root)
-  if not err then
-    return true, nil
-  end
-  local _, stale_err = jj("workspace", "update-stale", "-R", root)
-  if stale_err then
-    return false, stale_err
-  end
-  local _, retry_err = jj("status", "-R", root)
-  if retry_err then
-    return false, retry_err
-  end
-  return true, nil
-end
-
 -- The workspaces `w d` may act on: never the one holding the repo, never the
 -- one jjui is in.
 local function deletable(list)
@@ -258,15 +234,19 @@ local function narrow(found)
   return by_label[choice]
 end
 
+-- `jj workspace remove` (jj 0.46+) snapshots the working copy first, stale
+-- or not, then forgets the workspace, deletes its directory and drops its git
+-- worktree. Stray edits survive as a visible "SNAPSHOT OF REMOVED WORKSPACE"
+-- commit; a clean workspace leaves nothing behind. Returns whether it saved
+-- such a snapshot, so the caller can say so.
 local function remove(ws)
-  local _, forget_err = jj("workspace", "forget", ws.name)
-  if forget_err then
-    return false, "Failed to forget " .. ws.name .. ": " .. forget_err
+  local _, err = jj("workspace", "remove", ws.name)
+  if err then
+    return false, "Failed to remove " .. ws.name .. ": " .. err
   end
-  if os.execute("rm -rf -- " .. shquote(ws.root) .. " >/dev/null 2>&1") ~= 0 then
-    return false, "Forgot " .. ws.name .. " but could not remove " .. ws.root
-  end
-  return true, nil
+  local saved = jj("log", "--ignore-working-copy", "--no-graph", "-T", '"x"', "-r",
+    'latest(description(substring:"SNAPSHOT OF REMOVED WORKSPACE `' .. ws.name .. '`") & ~empty())')
+  return true, nil, saved ~= nil and saved ~= ""
 end
 
 -- Where new workspaces go: the main checkout's .workspaces, so one created
@@ -446,16 +426,6 @@ function M.setup(config)
       return
     end
 
-    -- Snapshot them all before removing any: a workspace that cannot be
-    -- snapshotted stops the whole delete rather than losing what it holds.
-    for _, ws in ipairs(found) do
-      local safe, err = snapshot(ws.root)
-      if not safe then
-        flash({ text = "Not deleting " .. ws.name .. ": " .. err, error = true })
-        return
-      end
-    end
-
     local title, delete
     if #found == 1 then
       local summary = jj(
@@ -470,31 +440,38 @@ function M.setup(config)
         'if(empty, "(empty) ", "") ++ coalesce(description.first_line(), "(no description)")'
       )
       title = found[1].name .. " @ " .. (summary or "")
-      delete = "forget and rm -rf " .. found[1].root
+      delete = "remove " .. found[1].root .. " (stray edits kept as a snapshot commit)"
     else
       local names = {}
       for i, ws in ipairs(found) do
         names[i] = ws.name
       end
       title = "Workspaces on this change: " .. table.concat(names, ", ")
-      delete = "forget and rm -rf every one of them"
+      delete = "remove every one of them (stray edits kept as snapshot commits)"
     end
     if choose({ title = title, options = { delete, "cancel" }, ordered = true }) ~= delete then
       return
     end
 
-    local deleted = {}
+    local deleted, saved = {}, {}
     for _, ws in ipairs(found) do
-      local ok, err = remove(ws)
+      local ok, err, snapshotted = remove(ws)
       if not ok then
         revisions.refresh()
         flash({ text = err, error = true })
         return
       end
       deleted[#deleted + 1] = ws.name
+      if snapshotted then
+        saved[#saved + 1] = ws.name
+      end
     end
     revisions.refresh()
-    flash("Deleted " .. table.concat(deleted, ", "))
+    local message = "Deleted " .. table.concat(deleted, ", ")
+    if #saved > 0 then
+      message = message .. "; stray edits saved as SNAPSHOT commits for " .. table.concat(saved, ", ")
+    end
+    flash(message)
   end, {
     seq = { "w", "d" },
     scope = "revisions",

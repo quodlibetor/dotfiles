@@ -50,7 +50,7 @@ directly — that prints the commit ID at the top.
 
 ## Resolution patterns
 
-### Try `jj converge` first (jj 0.45+)
+### Try `jj converge` first
 
 `jj converge` combines the variants of a divergent change into one
 new commit, using the change's evolution history to tell the

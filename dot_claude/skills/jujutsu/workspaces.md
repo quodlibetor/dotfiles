@@ -35,8 +35,7 @@ jj workspace add --name <name> -r <change-id> .workspaces/<name>
 ```
 
 **Always pass `-r`.** The new workspace gets a fresh empty commit
-on top of whatever `-r` names. Since jj 0.48, leaving `-r` out
-means `heads(::@ & immutable())`: the closest *immutable* ancestor
+on top of whatever `-r` names. Leaving `-r` out means `heads(::@ & immutable())`: the closest *immutable* ancestor
 of the current `@`, usually `main@origin` or `trunk()`. That is
 deliberate (two workspaces then share no mutable commits, which is
 where staleness and divergence come from), but it is not where
@@ -49,7 +48,7 @@ default is the directory basename, so pass `--name` when you want
 it stable and predictable.
 
 In a colocated repo (`.git/` next to `.jj/`) the new workspace is
-also a **git worktree** (jj 0.46+): it gets a `.git` file and git
+also a **git worktree**: it gets a `.git` file and git
 commands work inside it, with HEAD at the workspace's `@-`. The
 colocated-repo warnings in `SKILL.md` (above all, never
 `git checkout <path>`) apply there too.
@@ -349,10 +348,9 @@ land as **one** stack, pick the first to finish as the *collector*
 and rebase each sibling's work onto it as that sibling completes.
 (Whether folding is worth doing is a workflow decision — see the
 `tasks-workflow` skill's `references/landing.md`. What follows is
-the jj mechanics, verified against jj 0.43 in a scratch repo:
-topology, working-copy updates, guard behaviour and the failure
-modes below were reproduced, not assumed. The `jj workspace
-remove` teardown was re-checked on jj 0.48.)
+the jj mechanics, verified in a scratch repo: topology,
+working-copy updates, guard behaviour and the failure modes below
+were reproduced, not assumed.)
 
 ```sh
 # A is the collector. B finishes next.
@@ -384,9 +382,9 @@ Why that exact form:
   remove`.** Tearing down first destroys the `B@` the revset needs.
   Tearing down after finds B's checkout **stale**: the `-r` rebase
   re-parents B's own empty `@` back onto the old base without
-  touching B's working copy. `jj workspace remove` (jj 0.46+;
-  stale workspaces since 0.47) snapshots that working copy *before*
-  deleting it, so anything B edited since its last snapshot survives.
+  touching B's working copy. `jj workspace remove` snapshots that
+  working copy, stale or not, *before* deleting it, so anything B
+  edited since its last snapshot survives.
   Never tear down with `forget` + `rm -rf`: that snapshots nothing,
   and an `rm -rf` over a stale checkout discards those edits with no
   warning and no way back. The snapshot is a backstop for a
@@ -438,7 +436,7 @@ lands.
 jj workspace remove <name>
 ```
 
-One command (jj 0.46+) does what used to take two:
+`jj workspace remove`:
 
 - **snapshots** the workspace's working copy first, even when it is
   stale. Uncommitted edits become a visible commit described
@@ -453,7 +451,7 @@ The default workspace can't be removed. After removing, check for a
 non-empty snapshot commit (see the collector recipe above) and fold
 it where it belongs, or abandon it once you've diffed it.
 
-The old `jj workspace forget` + `rm -rf` snapshots nothing, so edits
+`jj workspace forget` + `rm -rf` snapshots nothing, so edits
 since the last jj command in that workspace are lost. Keep it only for
 throwaway workspaces whose leftovers you *want* discarded (read-only
 review checkouts), where `remove` would leave snapshot commits behind.

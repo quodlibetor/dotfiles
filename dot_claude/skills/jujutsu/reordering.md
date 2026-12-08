@@ -19,7 +19,7 @@ Both forms do two things at once, correctly:
    point onto B.
 
 Doing this by hand with two plain-destination rebases is the error-prone way.
-`jj rebase -r B -o NEW` (`-o`/`--onto` is the destination flag; `-d` is now
+`jj rebase -r B -o NEW` (`-o`/`--onto` is the destination flag; `-d` is
 an alias of it) performs only step 1's detach — B's old children are
 re-parented onto B's old parents and **nothing reattaches them to B**. You
 then have to `jj rebase -s <child> -o B` yourself, and if you forget, the stack quietly

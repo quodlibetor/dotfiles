@@ -8,11 +8,10 @@ allowed-tools: Bash(jj *)
 
 This skill helps you work with Jujutsu, a Git-compatible VCS with mutable commits and automatic rebasing.
 
-**Tested with jj v0.48.0** - Commands may differ in other versions. Notably,
-`jj rebase`'s destination flag is now `-o`/`--onto`; `-d`/`--destination`
-survive as aliases, and `--before`/`--after` as aliases of `-B`/`-A`.
-Since 0.48, `jj workspace add` without `-r` starts the new workspace on the
-closest *immutable* ancestor, not on `@`'s parent — always pass `-r` (see
+`jj rebase`'s destination flag is `-o`/`--onto` (`-d`/`--destination` are
+aliases), and `--before`/`--after` are aliases of `-B`/`-A`.
+`jj workspace add` without `-r` starts the new workspace on the closest
+*immutable* ancestor, not on `@`'s parent — always pass `-r` (see
 [`workspaces.md`](workspaces.md)).
 
 ## Important: Automated/Agent Environment
@@ -167,8 +166,8 @@ see [`divergent-changes.md`](divergent-changes.md).
 
 **To compare what two rounds of a change *do*,** rather than their trees,
 use `jj interdiff`: it drops differences that come only from the two
-having different parents. Since 0.48 each side may be a whole stack,
-treated as if squashed into one commit, which is the right scope for
+having different parents. Each side may be a whole stack, treated as
+if squashed into one commit, which is the right scope for
 "what changed in this stack between review rounds":
 
 ```bash
@@ -496,8 +495,8 @@ jj abandon <change-id>
 Three tools, three levels of risk when several agents share the repo:
 
 - **`jj undo` — fine immediately after your own mistake.** It undoes the
-  repo's latest operation, and since jj 0.46 it **refuses** when that
-  operation came from another workspace (`Refusing to undo operation …
+  repo's latest operation, and it **refuses** when that operation came
+  from another workspace (`Refusing to undo operation …
   because it was performed in workspace w2`). So it can only rewind your
   own last step. **Never pass `--allow-cross-workspace`.** If it refuses,
   someone else has moved on top of you: use `jj op revert` instead.
@@ -750,9 +749,8 @@ jj bookmark list
 jj bookmark delete my-feature
 ```
 
-Since jj 0.48, `jj bookmark move` / `set` move a bookmark **backwards or
-sideways with only a warning** (`--allow-backwards` is a no-op). A typo'd
-`--to` no longer fails: read the output, and check the bookmark with
+`jj bookmark move` / `set` move a bookmark **backwards or sideways with
+only a warning**. A typo'd `--to` doesn't fail: read the output, and check the bookmark with
 `jj log -r <bookmark>` before pushing it.
 
 ## Git Integration
@@ -790,8 +788,8 @@ jj edit <change-id>
 - Git may complain about uncommitted changes if jj's working copy differs from the git HEAD
 - ALWAYS ensure your work is committed in jj before switching to git
 - After git operations, jj will detect and incorporate the changes on next command
-- Since jj 0.46, `jj workspace add` in a colocated repo also makes the new
-  workspace a **git worktree** (it gets a `.git` file and its own detached
+- In a colocated repo, `jj workspace add` also makes the new workspace a
+  **git worktree** (it gets a `.git` file and its own detached
   HEAD at `@-`). So `git` works inside `.workspaces/*` too — and every
   warning in this section applies there as well.
 
@@ -838,8 +836,8 @@ jj git push -b main
 3. The user has explicitly requested the push
 
 `jj git push` refuses commits with an empty description, a conflict, or a
-missing author — since jj 0.48 also *immutable* ones that aren't on the
-remote yet. A refusal names the commit: fix that commit (`jj desc -r`,
+missing author, *immutable* ones included unless they're already on the
+remote. A refusal names the commit: fix that commit (`jj desc -r`,
 resolve the conflict) rather than reaching for `--allow-conflicts` or
 `--allow-empty-description`.
 
@@ -1083,8 +1081,8 @@ descendant's file should contain: nothing about it changed, only
 its parent did.
 
 **When the fix is a new version of a few files, write them straight
-into the commit with `jj file edit --restore-descendants`** (jj
-0.46+). It replaces the file in `<X>` without moving `@`, and
+into the commit with `jj file edit --restore-descendants`**. It
+replaces the file in `<X>` without moving `@`, and
 rebases the descendants keeping their *content*, so their diffs
 shrink instead of conflicting. It opens `ui.editor`, which is
 disabled for agents; give it a one-off editor that copies your

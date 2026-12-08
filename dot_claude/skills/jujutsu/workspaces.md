@@ -353,12 +353,13 @@ working-copy updates, guard behaviour and the failure modes below
 were reproduced, not assumed.)
 
 ```sh
-# A is the collector. B finishes next.
-( cd ../B && jj st )      # MUST be clean — see hazard 1
-jj rebase -r 'trunk()..B@ ~ B@' --before 'A@' -R ../A
-jj workspace remove B     # B is stale now; remove snapshots it first
-jj log -r 'description(glob:"SNAPSHOT OF REMOVED WORKSPACE*") & ~empty()'
-#   → must print nothing; see "Tear the donor down" below
+# A is the collector. B finishes next. Run from the main checkout.
+# First STOP B's agent (TaskStop) — every step below snapshots B.
+( cd .workspaces/B && jj st )      # MUST be clean — see hazard 1
+jj rebase -r 'trunk()..B@ ~ B@' --before 'A@' -R .workspaces/A
+jj workspace remove B              # B is stale now; remove snapshots it first
+#   → must NOT print "Snapshot commit created for workspace 'B'";
+#     see "Then check what it saved" below
 # then re-verify inside A.
 # …repeat for C, D… then land A's stack once.
 ```
@@ -373,7 +374,7 @@ Why that exact form:
 - **`--before 'A@'`** inserts under the collector's empty tip, so
   it works whatever A's stack looks like. `--after <A's top
   commit>` means naming that top commit correctly every round.
-- **`-R ../A`** does update A's working copy on disk: the rebase
+- **`-R .workspaces/A`** does update A's working copy on disk: the rebase
   re-parents `A@` onto the incoming work and materialises its
   files (`Added N files`). **A following `jj new` is redundant** —
   it abandons the tip the rebase just made and builds an
@@ -384,29 +385,39 @@ Why that exact form:
   re-parents B's own empty `@` back onto the old base without
   touching B's working copy. `jj workspace remove` snapshots that
   working copy, stale or not, *before* deleting it, so anything B
-  edited since its last snapshot survives.
-  Never tear down with `forget` + `rm -rf`: that snapshots nothing,
+  edited since its last snapshot survives. Never tear down with `forget` + `rm -rf`: that snapshots nothing,
   and an `rm -rf` over a stale checkout discards those edits with no
   warning and no way back. The snapshot is a backstop for a
   precondition hazard 1 already requires — not a licence to skip
   the `jj st`.
 
-  **Then check what it saved.** If B had no stray edits, nothing is
-  left behind and you can carry on. If it had, they land as a
-  visible commit described ``SNAPSHOT OF REMOVED WORKSPACE `B` ``
-  hanging off B's `@`. That is outside `trunk()..A@`, the revset
+  **Then check what it saved — read `remove`'s own output.** If B
+  had no stray edits it prints only the `Removed …` lines and
+  leaves nothing behind (stale or not); carry on. If it had, it
+  first prints `Snapshot commit created for workspace 'B': <id>`:
+  that commit, described ``SNAPSHOT OF REMOVED WORKSPACE `B` ``,
+  hangs off B's `@`. That is outside `trunk()..A@`, the revset
   every landing in this file uses, and `jj st` inside A still reads
   clean, so landing A would silently leave those edits behind.
-  Diff the snapshot, then `jj squash --from <snapshot> --into <the
-  change it belongs to>` before landing.
+  `jj diff -r <id>`, then `jj squash --from <id> --into <the change
+  it belongs to>` before landing. Don't search for it by
+  description instead: snapshots kept from earlier removals, of B
+  or any other workspace, match the same text.
+
+  **Stop B's agent before any of this.** `jj st` in B, the rebase
+  and `jj workspace remove` all snapshot B's working copy, and
+  snapshotting a workspace whose agent is still editing moves its
+  `@` out from under it (see *Inspect another workspace* above).
+  An agent that says it is done may only be parked — see *One live
+  writer per workspace*.
 
 Hazards — each one reproduced, not theorized:
 
 1. **Snapshot the donor first (`jj st` inside it).** A jj command
    run in A does not snapshot B. Rebase B's work away while B has
-   un-snapshotted edits and B's checkout goes stale;
-   `update-stale` then rescues those edits into a **divergent**
-   commit hanging off the middle of the collector's new stack.
+   un-snapshotted edits and B's checkout goes stale; `jj workspace
+   remove` then rescues those edits into a snapshot commit hanging
+   off B's `@`, outside the collector's stack.
    `jj st` costs nothing, and it both snapshots and proves the
    empty-tip hygiene a landing guard will demand anyway.
 2. **The fold is where cross-workspace conflicts surface.**

@@ -86,6 +86,18 @@ that visits many commits leaves at most the one it stopped on.
 If more than one is lying around, that is evidence they are not
 all yours.
 
+## File watchers see a nested workspace as gitignored
+
+A workspace under `.workspaces/NAME` sits inside the main checkout, whose
+`.gitignore` lists `.workspaces/`. Tools that honour VCS ignores walk up and
+find that file, so they treat **every file in the workspace as ignored**.
+watchexec is the observed case: started in the workspace it never fires, and
+the loop it drives silently stops updating (a dev server, a docs rebuild),
+with no error. Pass `--no-vcs-ignore` and watch only source directories, so
+build outputs don't retrigger. Suspect the same of any watcher or walker that
+reads `.gitignore` (ripgrep-style walkers, some bundlers' watch modes) when
+it does nothing inside a workspace but works in the main checkout.
+
 ## Inspect another workspace — two tools, opposite purposes
 
 Cross-workspace views are **stale by default**: a jj command only
@@ -104,6 +116,22 @@ snapshot at all. Reach for it only when you explicitly want a
 fast, non-mutating glance and stale is acceptable. When you need
 to know what's actually in another workspace, run a normal
 (snapshotting) command against it with `-R <root>`.
+
+**But never snapshot a workspace another agent is editing.** The
+snapshot is a write to *that* workspace's operation log: it moves
+the agent's uncommitted edits into a new working-copy commit, and
+when the agent later runs its own `jj` command it finds `@` where
+it did not leave it. Observed 2026-11-04: a reviewer ran
+`jj file list -R .workspaces/rt-008` while an implementer was
+mid-edit there; the implementer's `squash --from @ --into <change>`
+then squashed the snapshot commit, left its old `@` as a duplicate
+that conflicted, and it had to diff the two and abandon one. The
+reviewer only needed the committed tree, which `--ignore-working-copy`
+would have given it. Rule: a read of a workspace you do not own takes
+`--ignore-working-copy` unless you have stopped the agent working
+there (the tasks-workflow rule *stop an agent before you touch its
+checkout* covers the snapshot too); if you need the agent's
+uncommitted edits, that is a reason to stop it, not to snapshot it.
 
 ## Referencing another workspace's commit — change IDs are global, `@`-relative revsets are not
 
@@ -255,6 +283,28 @@ pitfalls — see [`divergent-changes.md`](divergent-changes.md).
 Avoid it by keeping each workspace on its own line of work and
 rebasing deliberately (`jj rebase -s <src> -d <dest>`) rather
 than editing a shared change from two places.
+
+**Opening a workspace at an obsolete commit does the same.** To test
+"the code as it was before this revision", it is tempting to run
+`jj workspace add -r <old-commit-id>` (or `jj edit` it). That old commit
+is a *hidden predecessor* of a change that has since been rewritten.
+Checking it out makes it visible again, so the change ID now names two
+visible commits, and the live change is divergent in every workspace.
+(Observed: a review proof opened a scratch workspace at the round-0
+commit of a revised change. The real change then showed `(divergent)`
+until both the scratch commit and the revived predecessor were
+abandoned.) To run tests against an old version, build a fresh change
+instead, which gets its own change ID:
+
+```bash
+jj new <old-commit-id>-        # a new change on the old commit's parent
+jj restore --from <old-commit-id>   # copy the old tree in
+# ... run tests, then abandon @ — nothing else was touched
+```
+
+If it already happened, follow [`divergent-changes.md`](divergent-changes.md)
+§ *One variant has the real work*: abandon the revived predecessor's
+commit by its commit ID, never by the shared change ID.
 
 ## After the user rebases the workspace you're in
 

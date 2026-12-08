@@ -137,6 +137,10 @@ expression` and an empty log, which is easy to miss. Always `jj log -r
 <rev>`. (`show`, `new`, `abandon` and `duplicate` *do* accept a bare
 positional revision.)
 
+### Don't `jj new` on a hidden pre-rebase commit
+
+To read or test a stack's state from before a rewrite, use `jj diff --from <old-id> --to <new>` or `jj file show -r <old-id> <path>`. `jj new <old-id>` makes that hidden commit and its ancestors visible again, so every rewritten change in the stack turns divergent, with the old and new commits sharing a change id. If it happened, `jj abandon` exactly the old commits by full commit id (`<old-bottom>::<old-tip>`) and confirm with `jj st` that nothing reads `(divergent)`. They stay reachable by commit id.
+
 ### Comparing two revisions — `--from/--to`, not `A..B`
 
 `jj diff -r <revset>` shows the combined diff *of the commits in that
@@ -320,6 +324,29 @@ never runs. When folding an undescribed working copy into a described parent,
 use `--use-destination-message` (alone, no `-m`) to keep the parent's message.
 Verify after: `jj log -r <dest> -T 'description.first_line()'` — an undescribed
 commit can ride all the way to landing before anyone notices.
+
+**Squashing into a far ancestor conflicts on any file a commit in between
+also edits.** `jj squash --into <ancestor>` takes the working copy's edits
+relative to *its own parent*, the stack's tip. A file that the commits
+between the ancestor and the tip also changed (a shared allowlist, a
+lockfile, a registry) then lands in the ancestor with context the ancestor
+has never seen, and the ancestor and every descendant come back
+conflicted. Observed: a bookkeeping JSON that four stacked commits each
+edited went into the bottom commit together with a design-doc edit that
+really belonged there.
+- Limit the squash to the paths that ancestor owns:
+  `jj squash --into <ancestor> -- <paths>`. Leave the shared file in `@`,
+  or in a described holding change, for the commit that owns its current
+  version.
+- If it already conflicted, fix forward. Look up each conflicted commit's
+  pre-squash id with
+  `jj log --no-graph -r 'at_operation(<op-before-squash>, <change>)' -T commit_id`.
+  Then, oldest first, run
+  `jj restore --from <pre-squash-id> --into <change> <file>`. Once the
+  bottom is restored, the descendants usually resolve on their own.
+- Then prove it with the oracle:
+  `jj diff --from <tip-pre-squash-id> --to <tip> --stat` should list only
+  the files you meant to move.
 
 ### DANGER — `jj squash --from X --into Y` MOVES content (does not copy)
 
@@ -563,6 +590,24 @@ jj split -m "message" -- path/to/file.txkt
 jj rebase -r @ -o "$current_parent"
 ```
 
+### DANGER — `roots(X..@)` is not "my commits" when X is on a side branch
+
+To stack your work on a side commit X (a spike, a sibling's change), do
+**not** write `jj rebase -s 'roots(X..@)' -o X`. `X..@` is every ancestor of
+`@` that is not an ancestor of X — so when X branched off an *older* trunk
+commit, it includes every trunk commit since that fork point, its root is
+the first of them, and the rebase drags the shared line onto X. Observed:
+a whole day of `default@-` history re-parented onto a spike commit.
+
+Name your own commits instead: `jj rebase -r X -B <your-bottom-commit>`
+(splices X under your stack) or `jj rebase -s <your-bottom-commit> -o X`.
+Before any `-s` rebase, list what it will move:
+`jj log -r '<source>::' --no-graph -T 'description.first_line() ++ "\n"'`.
+If it already happened, rebase the first moved trunk commit back onto its
+old parent (`jj rebase -s <it> -o <old-parent>`) and prove the trunk tip's
+tree is unchanged: `jj diff --from <old-tip-commit-id> --to <tip> --stat`
+→ `0 files changed`.
+
 ### DANGER — `jj rebase -r X` silently detaches X from its own children
 
 `jj rebase -r <X> -o <dest>` moves **only** X. X's children do not follow it:
@@ -629,6 +674,15 @@ markers — far easier to resolve correctly than a jj conflict whose "destinatio
 side" is empty, because you can see what the change actually intended. Verify
 the result by comparing `jj diff -r <change> --stat` against the original
 commit's diffstat; they should match closely.
+
+### A new file over 1 MiB is silently left untracked
+
+jj's snapshot skips any *new* file larger than `snapshot.max-new-file-size`
+(default 1 MiB) — a generated data bundle, a fixture, a dump — with only a
+warning, so `jj st` and the commit look complete without it. Track it once
+with `jj --config snapshot.max-new-file-size=<bytes> st` (or `jj file track`
+with the same config); once tracked, later rewrites of it snapshot normally.
+Before committing generated output, check it is in `jj diff --stat`.
 
 ### Restoring Files
 

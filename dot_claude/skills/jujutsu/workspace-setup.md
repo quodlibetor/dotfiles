@@ -20,7 +20,8 @@ Keeping workspaces *inside* the repo (rather than `../<name>`
 siblings) is what lets tooling derive the one shared root from
 any sibling — `main="${root%%/.workspaces/*}"`, see
 [`cross-workspace-infra.md`](cross-workspace-infra.md) — and
-makes teardown a single `rm -rf .workspaces/<name>`.
+keeps teardown a single `jj workspace remove <name>`: everything
+the workspace built lives under its own directory.
 
 ## One-time bootstrap: ignore `.workspaces/` before the first add
 
@@ -158,9 +159,10 @@ belongs in `.workspaces/`.
 
 ## Teardown
 
-Removing a workspace is the two steps in
-[`workspaces.md`](workspaces.md) — `jj workspace forget` **and**
-`rm -rf .workspaces/<name>`.
+Removing a workspace is one command, `jj workspace remove <name>`
+(see [`workspaces.md`](workspaces.md)): it snapshots any stray
+edits, forgets the workspace, deletes `.workspaces/<name>` and, in a
+colocated repo, removes its git worktree.
 
 On the layout here that is the whole job: build
 output lives *inside* the workspace directory (`target/`,

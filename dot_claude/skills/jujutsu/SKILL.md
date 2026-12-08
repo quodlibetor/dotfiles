@@ -8,9 +8,12 @@ allowed-tools: Bash(jj *)
 
 This skill helps you work with Jujutsu, a Git-compatible VCS with mutable commits and automatic rebasing.
 
-**Tested with jj v0.43.0** - Commands may differ in other versions. Notably,
+**Tested with jj v0.48.0** - Commands may differ in other versions. Notably,
 `jj rebase`'s destination flag is now `-o`/`--onto`; `-d`/`--destination`
 survive as aliases, and `--before`/`--after` as aliases of `-B`/`-A`.
+Since 0.48, `jj workspace add` without `-r` starts the new workspace on the
+closest *immutable* ancestor, not on `@`'s parent — always pass `-r` (see
+[`workspaces.md`](workspaces.md)).
 
 ## Important: Automated/Agent Environment
 
@@ -162,6 +165,20 @@ Reserve `-r 'A..B'` for "show me the work in this range," where you already
 know A is an ancestor of B. The same trap applies to divergent siblings —
 see [`divergent-changes.md`](divergent-changes.md).
 
+**To compare what two rounds of a change *do*,** rather than their trees,
+use `jj interdiff`: it drops differences that come only from the two
+having different parents. Since 0.48 each side may be a whole stack,
+treated as if squashed into one commit, which is the right scope for
+"what changed in this stack between review rounds":
+
+```bash
+jj interdiff --from <old-commit> --to <new-commit>
+jj interdiff --from '<old-bottom>::<old-tip>' --to '<new-bottom>::<new-tip>' --stat
+```
+
+Record the old round's commit ids before you rewrite; afterwards the
+change ids point at the new round.
+
 ### Which selection flag does this subcommand take?
 
 The vocabulary is not uniform. `--to` is an alias of `--into` on
@@ -239,7 +256,8 @@ LANDED COMMIT — rewriting history other workspaces have rebased onto
 edits into a stack, always name the destination: `jj squash --into
 <stack-head>`. `jj undo` reverts the whole last operation including the
 descendant rebases — use it immediately on any surprise, before new
-operations bury the mistake. Pulling commits *apart* is the painful
+operations bury the mistake (it refuses if another workspace's op has
+landed on top; see *Undoing Operations*). Pulling commits *apart* is the painful
 direction — `jj split` with no args is interactive (hangs in agent
 environments), the `-m -- <paths>` form only divides cleanly along file
 boundaries, and untangling two topics that share a file means a manual
@@ -387,7 +405,7 @@ jj edit <new-duplicate>
 #     *forward* (NOT via `jj op restore`, which rewinds the whole repo and
 #     conflicts with parallel agents):
 jj op log --no-graph -n 20 \
-  -T 'self.id().short() ++ "  " ++ self.description() ++ "\n"'   # find the op before the abandon
+  -T 'self.id().short() ++ "  " ++ self.workspace_name() ++ "  " ++ self.description() ++ "\n"'   # find the op before the abandon
 jj log --no-graph -r 'at_operation(<op-id>, <change-id>)' \
   -T 'commit_id ++ "\n"'                   # commit ID of the lost content
 jj restore --from <commit-id> [paths]      # bring it back into the working copy
@@ -475,11 +493,24 @@ jj abandon <change-id>
 
 ### Undoing Operations
 
-**NEVER** use `jj undo` or `jj op restore` -- THESE WILL CONFLICT IF MULTIPLE
-AGENTS ARE WORKING IN PARALLEL. Both rewind the *entire repo* to a past
-operation, clobbering concurrent work from other workspaces and reintroducing
-divergent operations. When you need data from a past operation, recover it
-*forward* instead — see *Recovering data without `jj op restore`* below.
+Three tools, three levels of risk when several agents share the repo:
+
+- **`jj undo` — fine immediately after your own mistake.** It undoes the
+  repo's latest operation, and since jj 0.46 it **refuses** when that
+  operation came from another workspace (`Refusing to undo operation …
+  because it was performed in workspace w2`). So it can only rewind your
+  own last step. **Never pass `--allow-cross-workspace`.** If it refuses,
+  someone else has moved on top of you: use `jj op revert` instead.
+- **`jj op revert <op-id>` — for an older op of your own.** It creates a new
+  operation that applies the inverse of just that op, so later work from
+  other workspaces stays. Find the op with the templated `jj op log` below
+  (it shows each op's workspace).
+- **NEVER `jj op restore`.** It rewinds the *entire repo* to a past
+  operation, clobbering concurrent work from other workspaces and
+  reintroducing divergent operations.
+
+When you only need *data* from a past operation, don't undo anything:
+recover it *forward* — see *Recovering data without `jj op restore`* below.
 
 ### Recovering data without `jj op restore` (agent-safe)
 
@@ -507,9 +538,11 @@ Everything below is non-interactive — no pager, no `jj op restore`:
 ```bash
 # 1. Find the operation that holds the lost state. Read it from a templated
 #    op log (do NOT page-and-search). `snapshot working copy` ops are the ones
-#    that captured working-copy state.
+#    that captured working-copy state. The workspace column tells your ops
+#    apart from sibling agents' — a snapshot from another workspace holds
+#    THEIR working copy, not yours.
 jj op log --no-graph -n 20 \
-  -T 'self.id().short() ++ "  " ++ self.description() ++ "\n"'
+  -T 'self.id().short() ++ "  " ++ self.workspace_name() ++ "  " ++ self.description() ++ "\n"'
 
 # 2. Resolve the commit ID of `@` (or any revset) as of that operation.
 jj log --no-graph -r 'at_operation(<op-id>, @)' -T 'commit_id ++ "\n"'
@@ -567,9 +600,9 @@ your work:
 
 ```bash
 jj op log --no-graph -n 20 \
-  -T 'self.id().short() ++ "  " ++ self.description() ++ "\n"'
-#   ...read the list, pick the `snapshot working copy` just before
-#   `reconcile divergent operations`.
+  -T 'self.id().short() ++ "  " ++ self.workspace_name() ++ "  " ++ self.description() ++ "\n"'
+#   ...read the list, pick YOUR workspace's `snapshot working copy` just
+#   before `reconcile divergent operations`.
 jj log --no-graph -r 'at_operation(<snapshot-op-id>, @)' -T 'commit_id ++ "\n"'
 jj restore --from <commit-id>    # then rebase onto the new base as needed
 ```
@@ -717,6 +750,11 @@ jj bookmark list
 jj bookmark delete my-feature
 ```
 
+Since jj 0.48, `jj bookmark move` / `set` move a bookmark **backwards or
+sideways with only a warning** (`--allow-backwards` is a no-op). A typo'd
+`--to` no longer fails: read the output, and check the bookmark with
+`jj log -r <bookmark>` before pushing it.
+
 ## Git Integration
 
 ### Working with Existing Git Repos
@@ -752,6 +790,10 @@ jj edit <change-id>
 - Git may complain about uncommitted changes if jj's working copy differs from the git HEAD
 - ALWAYS ensure your work is committed in jj before switching to git
 - After git operations, jj will detect and incorporate the changes on next command
+- Since jj 0.46, `jj workspace add` in a colocated repo also makes the new
+  workspace a **git worktree** (it gets a `.git` file and its own detached
+  HEAD at `@-`). So `git` works inside `.workspaces/*` too — and every
+  warning in this section applies there as well.
 
 #### NEVER `git checkout <path>` / `git restore <path>` to undo an edit
 
@@ -794,6 +836,12 @@ jj git push -b main
 1. Your bookmark points to the correct commit (bookmarks don't auto-advance like git branches)
 2. The commits are refined and atomic
 3. The user has explicitly requested the push
+
+`jj git push` refuses commits with an empty description, a conflict, or a
+missing author — since jj 0.48 also *immutable* ones that aren't on the
+remote yet. A refusal names the commit: fix that commit (`jj desc -r`,
+resolve the conflict) rather than reaching for `--allow-conflicts` or
+`--allow-empty-description`.
 
 **IMPORTANT**: Unlike git branches, jj bookmarks do not automatically move when you create new commits. You must manually update them before pushing:
 
@@ -928,21 +976,26 @@ surrounding body into a new function taking `opts` by value,
 and the rebase dropped trunk's line into the extracted
 function — three commits stopped compiling, while the tip was
 fine because a sibling branch had independently made the same
-signature change. Walk the stack afterwards:
+signature change. Walk the stack afterwards with `jj run`:
 
 ```bash
-jj log -r 'trunk()..<heads>' --no-graph -T 'change_id.short(8) ++ "\n"' | tac \
-  | while read -r c; do jj new "$c" >/dev/null 2>&1
-      cargo check --all-targets >/dev/null 2>&1 \
-        && echo "OK   $c" || echo "FAIL $c"
-    done
+jj run -r 'trunk()..<heads>' --ignore-changes -- cargo check --all-targets
 ```
 
-(`jj new` per commit rather than `jj edit`: an empty,
-undescribed working-copy commit is auto-abandoned when you
-move off it, so the loop leaves at most the one it stopped on.
+`jj run` checks each revision out into a private working copy
+under `.jj/run/<workspace>/`, oldest first, and leaves your own
+working copy and `@` alone. It stops at the first failure, exits
+non-zero and names it (`Hint: Failed revision: <id> <desc>`);
+add `--ignore-errors` to see every failing revision in one pass.
+`--ignore-changes` is what makes it read-only: without it, any
+file the command writes (a formatter, `cargo fix`, a regenerated
+lockfile) is committed back into that revision and its
+descendants are rebased. The private working copy has its own
+`target/`, so the first revision builds roughly cold; later ones
+reuse it.
+
 Fix a failure at the commit that introduced it, not at the head
-that shows it.)
+that shows it.
 
 **Do not sweep up "leftover" empty commits without running `jj
 workspace list` first.** An empty, undescribed commit is also the
@@ -1020,7 +1073,7 @@ A megamerge should also *shrink* when you do this: resolutions that moved
 into `E` stop being its problem. If its own diff didn't get smaller,
 something was resolved in the wrong direction.
 
-### Amending a commit deep in a stack: snapshot the descendants first
+### Amending a commit deep in a stack: keep the descendants' content
 
 Editing or splitting a commit that has descendants auto-rebases
 them. Where a descendant touches the same region, that rebase
@@ -1029,8 +1082,30 @@ and usually *unnecessary work*, because you already know what the
 descendant's file should contain: nothing about it changed, only
 its parent did.
 
-So **before** the surgery, save the final content of every file
-you're about to touch, for each descendant that also touches it:
+**When the fix is a new version of a few files, write them straight
+into the commit with `jj file edit --restore-descendants`** (jj
+0.46+). It replaces the file in `<X>` without moving `@`, and
+rebases the descendants keeping their *content*, so their diffs
+shrink instead of conflicting. It opens `ui.editor`, which is
+disabled for agents; give it a one-off editor that copies your
+prepared file over the one jj hands it (`$path` is substituted by
+jj, so keep it out of the shell's reach with single quotes):
+
+```bash
+# write the new content to a scratch file first, with Write/Edit
+jj --config 'ui.editor=["cp","/abs/path/new-foo.rs","$path"]' \
+  file edit -r <X> --restore-descendants src/foo.rs
+jj file show -r <X> src/foo.rs     # verify
+```
+
+`jj restore --restore-descendants` is the same idea when the new
+content is already in some commit. Both share the caveat below:
+only correct when the descendants' content should *not* change.
+
+For surgery that isn't "replace these files" — a split, a rebase,
+a `jj edit` session — **save the descendants' content before**
+you start: the final content of every file you're about to touch,
+for each descendant that also touches it:
 
 ```bash
 # For each descendant D that touches the same files:
@@ -1063,14 +1138,15 @@ still reachable. Find the operation just before the surgery and read
 the descendant's file as of then:
 
 ```bash
-jj op log --no-graph -n 10 -T 'self.id().short() ++ "  " ++ self.description() ++ "\n"'
+jj op log --no-graph -n 10 -T 'self.id().short() ++ "  " ++ self.workspace_name() ++ "  " ++ self.description() ++ "\n"'
 jj log --no-graph -r 'at_operation(<op-id>, <D>)' -T 'commit_id ++ "\n"'
 jj file show -r <commit-id> path/to/file.rs > /tmp/keep-file.rs
 ```
 
 This is the same forward-recovery idea as *Recovering data without
 `jj op restore`* above, used deliberately rather than in a panic —
-and it is why you still never need `jj undo` here.
+and it works however many operations have happened since, which
+`jj undo` does not.
 
 ### Self-resolving conflicts and empty commits
 
@@ -1180,6 +1256,11 @@ reads other checkouts.
 | Auto-distribute (DANGEROUS — see danger note) | `jj absorb --into <revset>` |
 | Abandon commit | `jj abandon <id>` |
 | Copy files from another commit into working copy | `jj restore --from <id> [paths]` |
+| Replace a file in a non-`@` commit | `jj --config 'ui.editor=["cp","<new>","$path"]' file edit -r <id> --restore-descendants <path>` |
+| Run a check on every commit in a stack | `jj run -r '<revset>' --ignore-changes -- <cmd>` |
+| Undo my own last op | `jj undo` (refuses if another workspace's op is on top) |
+| Revert one older op | `jj op revert <op-id>` (never `jj op restore`) |
+| Remove a workspace | `jj workspace remove <name>` |
 | Create bookmark | `jj bookmark create <name>` |
 | Push bookmark | `jj git push -b <name>` |
 

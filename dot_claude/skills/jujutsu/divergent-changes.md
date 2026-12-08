@@ -50,6 +50,26 @@ directly — that prints the commit ID at the top.
 
 ## Resolution patterns
 
+### Try `jj converge` first (jj 0.45+)
+
+`jj converge` combines the variants of a divergent change into one
+new commit, using the change's evolution history to tell the
+rewritten variant from the stale one. With `--no-interactive` it
+**aborts instead of prompting** whenever its heuristics can't
+decide, so it never guesses for you:
+
+```bash
+jj converge -r 'change_id(xxx)' --no-interactive
+```
+
+Observed: a reworded commit plus its stale pre-reword copy
+converged to one commit with the new description, and its child
+was rebased onto it. Afterwards, check the result is the content
+you expected (`jj show xxx`). Use the manual patterns below when
+it aborts, or when the variants hold *different* real work and the
+user should choose — converge combines variants, it doesn't know
+which work was intended.
+
 ### Empty undescribed variant → always safe to abandon
 
 If one of the divergent variants is empty (`(empty)`) and has
@@ -73,11 +93,12 @@ jj edit xxx/<real-variant-N>   # switch @ to the keeper
 jj abandon xxx/<orphan-N>      # drop each orphan
 ```
 
-`jj abandon` is reversible via the operation log (`jj op
-log` / `jj op restore`) until another agent's op buries the
-recovery point — see the skill's main note on why `jj op
-restore` is risky with parallel agents. Don't bulk-abandon
-without first confirming you can identify the keeper.
+`jj abandon` is reversible: `jj undo` straight away (it refuses
+if another workspace's op has landed since), `jj op revert
+<op-id>` later, or bring the content forward by commit id — see
+*Undoing Operations* in `SKILL.md`. Never `jj op restore`. Don't
+bulk-abandon without first confirming you can identify the
+keeper.
 
 ### Both variants have real, *different* work → ask the user
 
@@ -151,7 +172,6 @@ for abandoning one.
 1. `jj st` — confirm `@` is no longer marked `(divergent)`.
 2. `jj log -r 'change_id(xxx)'` — confirm only one variant
    remains visible.
-3. If you abandoned anything, glance at `jj op log` so you
-   can rewind if you realise something was lost. (Skip if
-   multiple agents are working in parallel — `jj op restore`
-   is unsafe then.)
+3. If you abandoned anything, note the op id from `jj op log`,
+   so you can `jj op revert` it if you realise something was
+   lost.

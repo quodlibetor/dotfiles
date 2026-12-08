@@ -27,17 +27,32 @@ first add, and what is safe to share between workspaces — is in
 [`workspace-setup.md`](workspace-setup.md).
 
 ```bash
-# New workspace in a sibling dir, with an explicit name.
-jj workspace add --name <name> ../<dir>
+# Always name the base explicitly. Off the default line:
+jj workspace add --name <name> -r 'default@-' .workspaces/<name>
 
-# Start it on a specific revision instead of a fresh child of @:
-jj workspace add --name <name> -r <change-id> ../<dir>
+# Or on a specific revision:
+jj workspace add --name <name> -r <change-id> .workspaces/<name>
 ```
 
-Without `-r`, the new workspace gets a fresh empty commit. The
-name is what `jj workspace list` / `--name` lookups use; default
-is the directory basename, so pass `--name` when you want it
-stable and predictable.
+**Always pass `-r`.** The new workspace gets a fresh empty commit
+on top of whatever `-r` names. Since jj 0.48, leaving `-r` out
+means `heads(::@ & immutable())`: the closest *immutable* ancestor
+of the current `@`, usually `main@origin` or `trunk()`. That is
+deliberate (two workspaces then share no mutable commits, which is
+where staleness and divergence come from), but it is not where
+your local line is, so a bare `jj workspace add` quietly starts
+behind every unlanded commit and the work later has to be rebased.
+Check with `jj log -r '<name>@-'` that it started where you meant.
+
+The name is what `jj workspace list` / `--name` lookups use;
+default is the directory basename, so pass `--name` when you want
+it stable and predictable.
+
+In a colocated repo (`.git/` next to `.jj/`) the new workspace is
+also a **git worktree** (jj 0.46+): it gets a `.git` file and git
+commands work inside it, with HEAD at the workspace's `@-`. The
+colocated-repo warnings in `SKILL.md` (above all, never
+`git checkout <path>`) apply there too.
 
 ## List and locate (non-interactive)
 
@@ -227,9 +242,10 @@ working copy *first* (so nothing is lost) before resetting `@`.
 The recovery pattern — and where the snapshot lands in the op log
 — is documented in `SKILL.md` under
 *"`jj workspace update-stale` ate my uncommitted changes"*. Don't
-reach for `jj undo` / `jj op restore` to fix staleness: both
-rewind the whole repo and clobber the other workspaces' work (see
-*Undoing Operations* in `SKILL.md`).
+reach for `jj undo` / `jj op revert` / `jj op restore` to fix
+staleness: the op that made you stale is another workspace's
+legitimate work, so undoing it destroys theirs (`jj undo` refuses it
+anyway; see *Undoing Operations* in `SKILL.md`).
 
 A rewrite that leaves the trees unchanged does **not** make other
 workspaces stale. `jj describe` on a commit other workspaces sit
@@ -335,14 +351,17 @@ and rebase each sibling's work onto it as that sibling completes.
 `tasks-workflow` skill's `references/landing.md`. What follows is
 the jj mechanics, verified against jj 0.43 in a scratch repo:
 topology, working-copy updates, guard behaviour and the failure
-modes below were reproduced, not assumed.)
+modes below were reproduced, not assumed. The `jj workspace
+remove` teardown was re-checked on jj 0.48.)
 
 ```sh
 # A is the collector. B finishes next.
 ( cd ../B && jj st )      # MUST be clean — see hazard 1
 jj rebase -r 'trunk()..B@ ~ B@' --before 'A@' -R ../A
-( cd ../B && jj workspace update-stale )   # B is stale now — never skip
-# then tear B down (Cleanup), and re-verify inside A.
+jj workspace remove B     # B is stale now; remove snapshots it first
+jj log -r 'description(glob:"SNAPSHOT OF REMOVED WORKSPACE*") & ~empty()'
+#   → must print nothing; see "Tear the donor down" below
+# then re-verify inside A.
 # …repeat for C, D… then land A's stack once.
 ```
 
@@ -361,29 +380,27 @@ Why that exact form:
   files (`Added N files`). **A following `jj new` is redundant** —
   it abandons the tip the rebase just made and builds an
   identical one.
-- **Tear the donor down *after* the rebase — and run `jj workspace
-  update-stale` inside it first.** Tearing down first destroys the
-  `B@` the revset needs. Tearing down after leaves B's checkout
-  **stale**: the `-r` rebase re-parents B's own empty `@` back onto
-  the old base without touching B's working copy. `update-stale`
-  snapshots that working copy before resetting `@` (see *Staleness*
-  above), and it is the one step in this recipe that preserves
-  anything B edited since its last snapshot — Cleanup below is
-  `jj workspace forget` + `rm -rf` and snapshots nothing, so an
-  `rm -rf` over a stale checkout discards those edits with no
-  warning and no way back. It is a backstop for a precondition
-  hazard 1 already requires — not a licence to skip the `jj st`.
+- **Tear the donor down *after* the rebase, with `jj workspace
+  remove`.** Tearing down first destroys the `B@` the revset needs.
+  Tearing down after finds B's checkout **stale**: the `-r` rebase
+  re-parents B's own empty `@` back onto the old base without
+  touching B's working copy. `jj workspace remove` (jj 0.46+;
+  stale workspaces since 0.47) snapshots that working copy *before*
+  deleting it, so anything B edited since its last snapshot survives.
+  Never tear down with `forget` + `rm -rf`: that snapshots nothing,
+  and an `rm -rf` over a stale checkout discards those edits with no
+  warning and no way back. The snapshot is a backstop for a
+  precondition hazard 1 already requires — not a licence to skip
+  the `jj st`.
 
-  **Then look at what it did: the two outcomes need different
-  things from you.** Rescued nothing → the tip is empty and
-  `jj workspace forget` abandons it; carry on. Rescued edits →
-  they land as a **divergent twin hanging off** the collector's
-  new stack rather than on it, so it sits outside `trunk()..A@`,
-  the revset every landing in this file uses, and `jj st` inside
-  A still reads clean. Landing A would silently leave those edits
-  behind, and Cleanup's `rm -rf` is one step away. Squash the twin
-  back before you forget or remove anything — see SKILL.md
-  § *`jj workspace update-stale` "ate" my uncommitted changes*.
+  **Then check what it saved.** If B had no stray edits, nothing is
+  left behind and you can carry on. If it had, they land as a
+  visible commit described ``SNAPSHOT OF REMOVED WORKSPACE `B` ``
+  hanging off B's `@`. That is outside `trunk()..A@`, the revset
+  every landing in this file uses, and `jj st` inside A still reads
+  clean, so landing A would silently leave those edits behind.
+  Diff the snapshot, then `jj squash --from <snapshot> --into <the
+  change it belongs to>` before landing.
 
 Hazards — each one reproduced, not theorized:
 
@@ -414,17 +431,32 @@ fast path keyed on a tested tree's id cannot match it — the batch
 gets a real verification run, once, on exactly the tree that
 lands.
 
-## Cleanup — two independent steps
-
-Forgetting a workspace and deleting its directory are separate
-actions; neither does the other, and jj does **not** stop you
-from forgetting the one you're standing in.
+## Cleanup — `jj workspace remove`
 
 ```bash
-# From a DIFFERENT workspace (don't forget the one you're in):
-jj workspace forget <name>     # drops it from the repo's tracking
-rm -rf "$(…/<root>)"           # then remove the directory yourself
+# From a DIFFERENT workspace (jj only warns if you remove the one you're in):
+jj workspace remove <name>
 ```
 
-If you only `forget`, a stray directory lingers on disk; if you
-only `rm -rf`, the repo keeps a dangling workspace entry. Do both.
+One command (jj 0.46+) does what used to take two:
+
+- **snapshots** the workspace's working copy first, even when it is
+  stale. Uncommitted edits become a visible commit described
+  ``SNAPSHOT OF REMOVED WORKSPACE `<name>` ``; a clean workspace leaves
+  nothing behind;
+- forgets the workspace;
+- deletes its directory, ignored files (`target/`, `node_modules/`)
+  included;
+- removes the matching git worktree in a colocated repo.
+
+The default workspace can't be removed. After removing, check for a
+non-empty snapshot commit (see the collector recipe above) and fold
+it where it belongs, or abandon it once you've diffed it.
+
+The old `jj workspace forget` + `rm -rf` snapshots nothing, so edits
+since the last jj command in that workspace are lost. Keep it only for
+throwaway workspaces whose leftovers you *want* discarded (read-only
+review checkouts), where `remove` would leave snapshot commits behind.
+`forget` also drops the git worktree; a bare `rm -rf` without `forget`
+leaves a dangling workspace and a stale `.git/worktrees` entry
+(`git worktree prune` clears the latter).

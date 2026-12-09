@@ -1198,6 +1198,13 @@ by its global change ID (an `@`-relative revset like `trunk()..@`
 won't see a sibling workspace's work)**, and the post-rebase scope
 check that `CLAUDE.md` points here for.
 
+**Delete your own workspaces as soon as you're done with them —
+don't ask.** `jj workspace remove <name>` snapshots before it
+deletes, so the code is safe, and a new workspace on the same change
+takes about a second. Idle leftovers force the user to work out
+which empty workspaces are still in use. Only workspaces you or your
+subagents created; never someone else's.
+
 **Setting a repo up for workspaces the first time** — creating
 the `.workspaces/` directory, or noticing that a new workspace
 costs a full cold build — is a separate, rarer job: read

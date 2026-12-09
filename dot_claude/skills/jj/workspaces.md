@@ -442,6 +442,20 @@ lands.
 
 ## Cleanup — `jj workspace remove`
 
+**Remove your own workspaces eagerly, without asking.** As soon as a
+workspace you created has finished its round of work (edits
+snapshotted, gate run, results reported), run `jj workspace remove`
+on it. Don't keep it around "in case", and don't ask the user first.
+`remove` snapshots the working copy itself, so no code is at risk,
+and recreating a workspace on a change takes about a second
+(`jj workspace add -r <change> .workspaces/<name>`). Leftover idle
+workspaces cost the user more: they can't tell an abandoned empty
+one from one still in use. Removing right away is also safer: if a
+workspace sits idle while others rewrite the stack, its next snapshot
+(`remove`'s included) can bring back old pre-rebase commits. This
+covers only workspaces you (or your subagents) created in this
+session; never remove a workspace you didn't create.
+
 ```bash
 # From a DIFFERENT workspace (jj only warns if you remove the one you're in):
 jj workspace remove <name>
@@ -462,10 +476,25 @@ The default workspace can't be removed. After removing, check for a
 non-empty snapshot commit (see the collector recipe above) and fold
 it where it belongs, or abandon it once you've diffed it.
 
-`jj workspace forget` + `rm -rf` snapshots nothing, so edits
-since the last jj command in that workspace are lost. Keep it only for
-throwaway workspaces whose leftovers you *want* discarded (read-only
-review checkouts), where `remove` would leave snapshot commits behind.
-`forget` also drops the git worktree; a bare `rm -rf` without `forget`
-leaves a dangling workspace and a stale `.git/worktrees` entry
-(`git worktree prune` clears the latter).
+**Don't use `jj workspace forget` + `rm -rf`.** It snapshots nothing,
+so edits made since the last jj command in that workspace are lost.
+Use `remove` for every workspace, including one someone else left
+behind (when the user asks you to clear those out).
+
+Removing a workspace you didn't create, or one that sat idle while
+the stack was rewritten, can leave commits stranded: a
+`SNAPSHOT OF REMOVED WORKSPACE` commit, or old pre-rebase versions of
+a stack that the snapshot made visible again. Afterwards, check what
+the removal changed:
+
+```bash
+jj op log --no-graph -n 4 \
+  -T 'self.id().short() ++ "  " ++ self.workspace_name() ++ "  " ++ self.description() ++ "\n"'
+jj op show -G <op-id>          # each op the remove ran: which commits it added or rewrote
+jj log -r 'divergent()'        # versions of stack changes that came back
+```
+
+If the workspace was yours, fold the snapshot commit where it belongs
+or abandon it once you've diffed it. If it was someone else's, don't
+abandon anything: report the stranded commits to the user and let
+them decide.

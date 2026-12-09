@@ -25,6 +25,8 @@ Glob characters:
 
 s3glob enumerates prefixes through every non-`**` segment of the pattern via parallel `ListObjects` calls with the delimiter, then filters the resulting objects client-side. `**` is where prefix expansion stops — anything past `**` (or after the last segment that contains only single-`*`/literal globs) is matched by client-side filtering on the listed objects.
 
+A pattern ending in `*` or `/` lists one level only, the way `aws s3 ls` with a delimiter does: it returns the objects and the common prefixes (`PRE` rows) at that level and does not recurse. Only `**` recurses. So `s3glob ls 'my-bucket/foo/*'` lists the objects and folders directly under `foo/`. The `*` can be anywhere before the trailing `/`: `s3glob ls 'my-bucket/foo/*/'` lists one level inside each directory under `foo/`, such as `foo/bar/quux` and `foo/baz/quux`.
+
 Quote the pattern (double quotes are usually fine, and let `$VAR` interpolate) — otherwise the shell may expand `*`/`?`/`{...}` against the cwd before s3glob sees them.
 
 ```bash

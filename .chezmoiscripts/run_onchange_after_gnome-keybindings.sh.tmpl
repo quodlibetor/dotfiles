@@ -1,4 +1,4 @@
-{{ if and (eq .chezmoi.os "linux") (lookPath "gnome-shell") (lookPath "gsettings") -}}
+{{ if and .isSpidroin (lookPath "gnome-shell") (lookPath "gsettings") -}}
 #!/usr/bin/env bash
 # GNOME settings that keyd/default.conf depends on. Re-runs whenever this
 # file changes.

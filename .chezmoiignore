@@ -8,3 +8,8 @@ scratch
 {{ if not (lookPath "gnome-shell") }}
 .local/share/gnome-shell/extensions/pointer-follows-focus@dotfiles
 {{ end }}
+
+{{ if not .isSpidroin }}
+.config/user-tmpfiles.d
+.config/systemd/user/app-gnome-org.wezfurlong.wezterm-.scope.d
+{{ end }}

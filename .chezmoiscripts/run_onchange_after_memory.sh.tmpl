@@ -1,6 +1,6 @@
 {{/* Sized for spidroin (96G RAM, 1.9T disk, runs huge e2e suites); other
      machines keep the distro defaults. */ -}}
-{{ if eq .chezmoi.hostname "spidroin" -}}
+{{ if .isSpidroin -}}
 #!/usr/bin/env bash
 # Let memory-hungry test runs use the RAM before systemd-oomd starts killing:
 # compressed swap (zswap) in front of a 32G swapfile, and oomd only acting on

@@ -1,4 +1,4 @@
-{{ if and (eq .chezmoi.os "linux") (lookPath "systemctl") -}}
+{{ if and .isSpidroin (lookPath "systemctl") -}}
 #!/usr/bin/env bash
 # Reload the user manager so edits to ~/.config/systemd/user take effect,
 # including on already-running transient scopes. Re-runs whenever a hash

@@ -96,13 +96,6 @@ if [[ -S "${XDG_RUNTIME_DIR:-/run/user/$UID}/systemd/private" ]] && __cmd_exists
     export CLAUDE_CODE_SHELL_PREFIX=claude-task-scope
 fi
 
-# /tmp is a RAM-backed tmpfs, and these default into it and grow to many GB.
-# Keep them on disk; TMPDIR itself stays in RAM so tests' scratch files are
-# fast. user-tmpfiles.d/disk-caches.conf ages them out.
-export NODE_COMPILE_CACHE="$HOME/.cache/node-compile-cache"
-export PWTEST_CACHE_DIR="$HOME/.cache/playwright-transform-cache"
-export CLAUDE_CODE_TMPDIR="$HOME/.cache/claude-tmp"
-
 export RIPGREP_CONFIG_PATH="$HOME/.config/ripgreprc"
 
 export GIT_INSTAFIX_UPSTREAM=origin/main

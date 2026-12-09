@@ -3,3 +3,7 @@ sourceDir = {{ .chezmoi.sourceDir | quote }}
 [merge]
 command = "nvim"
 args = ["-d", "{{ "{{" }} .Destination {{ "}}" }}", "{{ "{{" }} .Source {{ "}}" }}", "{{ "{{" }} .Target {{ "}}" }}"]
+
+[data]
+# Machine-specific setup (memory tuning, tmp caches, keyd) is gated on this.
+isSpidroin = {{ eq .chezmoi.hostname "spidroin" }}

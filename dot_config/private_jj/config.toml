@@ -70,6 +70,10 @@ jj log -r "$change | parents($change)"
 #   ~ (pull_skip | -x args):: -> stacks to leave where they are (e.g. hotfix
 #   branches); pull_skip defaults to none(), override it in repo config. Also
 #   subtracted before roots() so the skipped commits' children don't become roots.
+#   ~ landed -> my commits whose PRs main already has (see pull-landed); left
+#   out of the rebase so they can't conflict with their own squash, and
+#   abandoned after it. Only the commits, not their descendants: unlanded work
+#   on top becomes a root and moves onto main.
 # Usage: jj pull [-x|--exclude REVSET]...
 pull = [
   "util",
@@ -88,12 +92,18 @@ while [ $# -gt 0 ]; do
   esac
 done
 jj git fetch
-src="roots(((((mine() ~ ::main@origin):: | (::heads(@::) ~ ::main@origin)) & mutable()) ~ spr_synth) ~ (pull_skip | $skip)::)"
+landed=$(~/.config/jj/pull-landed "pull_skip | $skip")
+landed_set="none()"
+for c in $landed; do landed_set="$landed_set | $c"; done
+src="roots(((((mine() ~ ::main@origin):: | (::heads(@::) ~ ::main@origin)) & mutable()) ~ spr_synth ~ ($landed_set)) ~ (pull_skip | $skip)::)"
 roots=$(jj log --no-graph -r "$src" -T commit_id)
 if [ -n "$roots" ]; then
   jj rebase --skip-emptied --simplify-parents -s "$src" -o main@origin
 else
   echo "pull: nothing of mine to rebase, everything is already on main"
+fi
+if [ -n "$landed" ]; then
+  jj abandon --retain-bookmarks -r "$landed_set"
 fi
 """,
   "--",

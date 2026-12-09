@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Print the commit ids of my local commits whose PRs have landed on main.
+
+Called by `jj pull` after fetching: it keeps these out of the rebase, then
+abandons them. A local commit counts as landed when its `Pull-Request:` trailer
+names a PR that main@origin has as a squash (`... (#N)` subject) or a GitHub
+merge commit (`Merge pull request #N from ...`), and its diff is in that landed
+commit: for every file the local commit touches, the landed commit makes the
+same added and removed lines. Line numbers and context are ignored, because
+other PRs land between my base and the merge; a local edit that was never
+pushed shows up as a line the landed commit lacks, and keeps the commit.
+
+A landed commit is kept (and so rebased) when it sits on a commit that is not
+landed, since that rebase would rewrite it, or under a stack `jj pull` skips,
+since abandoning it would move that stack.
+
+Usage: pull-landed SKIP_REVSET
+Stdout: one commit id per line. Stderr: what was kept and why, and what will be
+abandoned; running it by hand is a dry run.
+"""
+
+import re
+import subprocess
+import sys
+
+TRAILER = "Pull-Request"
+LANDED_WINDOW = 'committer_date(after:"60 days ago")'
+SQUASH_RE = re.compile(r"\(#(\d+)\)$")
+MERGE_RE = re.compile(r"^Merge pull request #(\d+) from ")
+PR_URL_RE = re.compile(r"/pull/(\d+)$")
+
+
+def jj_lines(revset, template):
+    out = subprocess.run(
+        ["jj", "log", "--no-graph", "--ignore-working-copy", "-r", revset, "-T", template + ' ++ "\\n"'],
+        check=True, stdout=subprocess.PIPE, text=True,
+    ).stdout
+    return [line.split("\t") for line in out.splitlines() if line]
+
+
+def say(msg):
+    print(f"pull: {msg}", file=sys.stderr)
+
+
+def landed_prs():
+    """PR number -> newest commit on main that landed it."""
+    landed = {}
+    for cid, subject in jj_lines(f"::main@origin & {LANDED_WINDOW}",
+                                 'commit_id ++ "\\t" ++ description.first_line()'):
+        m = SQUASH_RE.search(subject) or MERGE_RE.match(subject)
+        if m:
+            landed.setdefault(int(m.group(1)), cid)  # log is newest-first
+    return landed
+
+
+def candidates(skip):
+    """Local commit id -> (PR number, summary line) for my unlanded PR commits."""
+    revset = (f"((mine() ~ ::main@origin) & mutable() & description(regex:'(?m)^{TRAILER}:'))"
+              f" ~ spr_synth ~ ({skip})::")
+    template = ('commit_id ++ "\\t" ++ trailers.filter(|t| t.key() == "' + TRAILER + '")'
+                '.map(|t| t.value()).join(" ") ++ "\\t" ++ change_id.short() ++ " " ++ description.first_line()')
+    out = {}
+    for cid, urls, summary in jj_lines(revset, template):
+        prs = {int(m.group(1)) for u in urls.split() if (m := PR_URL_RE.search(u))}
+        if len(prs) == 1:
+            out[cid] = (prs.pop(), summary)
+    return out
+
+
+def file_changes(commits):
+    """commit id -> {path: (removed and added lines)}, from one `git show`.
+
+    -U0 drops context and the hunk headers are skipped, so only the lines a
+    commit changes are compared. Merges are diffed against their first parent:
+    what the PR brought into main.
+    """
+    out = subprocess.run(
+        ["git", "-C", git_dir(), "show", "-U0", "--format=%x00%H", "--diff-merges=first-parent",
+         "--no-renames", "--no-color", "--no-ext-diff", "--binary", *commits],
+        check=True, stdout=subprocess.PIPE,
+    ).stdout.decode("utf-8", "surrogateescape")
+    changes, files, lines = {}, None, None
+    for line in out.split("\n"):
+        if line.startswith("\0"):
+            files = changes.setdefault(line[1:], {})
+            lines = None
+        elif line.startswith("diff --git "):
+            lines = files.setdefault(line, [])
+        elif lines is None or not line or line.startswith(("index ", "--- ", "+++ ", "@@ ")):
+            continue  # blank lines separate commits, not diff content
+        else:  # +/- lines, mode changes, binary patch data
+            lines.append(line)
+    return changes
+
+
+def git_dir():
+    return subprocess.run(["jj", "git", "root"], check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
+
+
+def main():
+    skip = sys.argv[1]
+    landed = landed_prs()
+    cands = {cid: (pr, summary) for cid, (pr, summary) in candidates(skip).items() if pr in landed}
+    if not cands:
+        return
+
+    changes = file_changes([*cands, *{landed[pr] for pr, _ in cands.values()}])
+    matched = []
+    for cid, (pr, summary) in cands.items():
+        local, merged = changes.get(cid, {}), changes.get(landed[pr], {})
+        differs = sorted(f.split(" b/", 1)[-1] for f, lines in local.items() if merged.get(f) != lines)
+        if differs:
+            say(f"keeping {summary} (#{pr}): landed, but #{pr} on main differs in:")
+            for path in differs:
+                say(f"  {path}")
+        else:
+            matched.append(cid)
+    if not matched:
+        return
+
+    # Keep any whose rebase-or-abandon would disturb something that stays:
+    # an unlanded mutable ancestor (the rebase rewrites it) or a skipped stack
+    # on top (abandoning it would move the stack).
+    ids = "|".join(matched)
+    stays = f"((::({ids}) ~ ::main@origin) & mutable()) ~ ({ids})"
+    abandon = jj_lines(f"({ids}) ~ ({stays}):: ~ ::({skip})", "commit_id")
+    abandon = {cid for (cid,) in abandon}
+    for cid in matched:
+        if cid not in abandon:
+            say(f"keeping {cands[cid][1]} (#{cands[cid][0]}): landed, but sits on unlanded work or under a skipped stack")
+    if abandon:
+        say("abandoning local copies of landed PRs:")
+        for cid in matched:
+            if cid in abandon:
+                say(f"  {cands[cid][1]} (#{cands[cid][0]})")
+                print(cid)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError as e:  # jj/git already printed why
+        sys.exit(e.returncode)

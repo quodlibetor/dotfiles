@@ -1,7 +1,8 @@
 #!/usr/bin/env
 
-# Env vars that should be set for both interactive and noninteractive sessions
+[[ -f "$HOME/.cargo/env" ]] && . "$HOME/.cargo/env"
 
+# Env vars that should be set for both interactive and noninteractive sessions
 if [[ -n "${ZSH_VERSION:-}" && -z "${BASH_VERSION:-}" ]]; then
     typeset -U PATH
     extra_path=(
@@ -112,4 +113,3 @@ LW_DOCTOR_SKIP=1
 LW_PROFILE_SKIP="nvm pyenv goenv"
 
 unset __cmd_exists
-. "$HOME/.cargo/env"

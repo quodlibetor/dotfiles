@@ -1,6 +1,7 @@
 #!/bin/sh
-# CLAUDE_CODE_SHELL_PREFIX target (set in .zshenv). Claude Code runs every
-# Bash-tool command and hook as `claude-task-scope '<shell script>'`.
+# CLAUDE_CODE_SHELL_PREFIX target (set in spidroin's ~/.zshrc-local). Claude
+# Code runs every Bash-tool command and hook as
+# `claude-task-scope '<shell script>'`.
 #
 # Run each one in its own transient scope under claude-tasks.slice. systemd-oomd
 # kills whole cgroups, so without this a runaway test suite shares a cgroup

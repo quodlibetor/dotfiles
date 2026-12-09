@@ -11,5 +11,6 @@ scratch
 
 {{ if not .isSpidroin }}
 .config/user-tmpfiles.d
+.local/bin/claude-task-scope
 .config/systemd/user/app-gnome-org.wezfurlong.wezterm-.scope.d
 {{ end }}

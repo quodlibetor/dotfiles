@@ -12,7 +12,6 @@ cargo = { command = "mbx", env = { MBX_CARGO_SHIM_MODE = "1" } }
 # "github:jfernandez/mdserve" = "latest"
 "cargo:https://github.com/quodlibetor/mdserve" = "branch:bwm-main"
 "cargo:https://github.com/quodlibetor/miniserve" = "branch:bwmmain"
-"cargo:mezura" = "latest"
 # "github:svenstaro/miniserve" = { version = "latest", matching = "miniserve", rename_exe = "miniserve", bin = "miniserve" }
 "github:DeCarabas/fwd" = "latest"
 "github:eza-community/eza" = "latest"
@@ -20,6 +19,7 @@ cargo = { command = "mbx", env = { MBX_CARGO_SHIM_MODE = "1" } }
 "github:ilyagr/diffedit3" = "latest"
 "github:jesseduffield/lazygit" = "latest"
 "github:michel-kraemer/zsh-patina" = "latest"
+"github:quodlibetor/flock" = "latest"
 "github:quodlibetor/git-instafix" = "latest"
 "github:quodlibetor/s3glob" = "latest"
 "github:subamanis/mezura" = "latest"
@@ -46,6 +46,7 @@ mr-boxington = { version = "latest", minimum_release_age = "0m", postinstall = "
 node = "latest"
 python = "latest"
 ripgrep = { version = "latest", exe = "rg" }
+rust = { version = "latest", mr_boxington = true }
 semgrep = "latest"
 shellcheck = "latest"
 starship = "latest"

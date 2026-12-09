@@ -51,7 +51,7 @@ ctrl-d:execute(
   if [ -z "$root" ]; then
     printf "Error: could not find root for workspace \"%s\"\n" "$name" >&2
   else
-    printf "Remove workspace \"%s\" and delete \"%s\"? Stray edits are kept as a snapshot commit. [y/N] " "$name" "$root"
+    printf "Remove workspace \"%s\"? [y/N] " "$name"
     read -r confirm < /dev/tty
     case "$confirm" in
       [Yy]*) jj workspace remove "$name" ;;

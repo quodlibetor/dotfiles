@@ -325,7 +325,7 @@ function setup(config)
       exec_shell(EDITOR .. " " .. shquote(file))
       return
     end
-    local in_place = "edit it in " .. change_id .. " (jj file edit, @ stays put)"
+    local in_place = "edit it in place"
     local checkout = "jj edit " .. change_id .. ", then edit the file"
     local readonly = "open this version read-only"
     local choice = choose({
@@ -334,8 +334,6 @@ function setup(config)
       ordered = true,
     })
     if choice == in_place then
-      -- jj 0.46+: opens ui.editor on the file as it is in that revision,
-      -- writes the result back and rebases the descendants.
       exec_shell("jj file edit -r " .. shquote(change_id) .. " " .. shquote(fileset(file)))
     elseif choice == checkout then
       jj_async("edit", "-r", change_id)

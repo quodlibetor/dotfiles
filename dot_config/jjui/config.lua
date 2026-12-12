@@ -262,6 +262,8 @@ local function spr_revset(change_id)
 end
 
 function setup(config)
+  config.bookmark.interactive_bookmark_pane = true
+
   config.action("copy-change-id", function()
     local short_id = context.change_id()
     if short_id and short_id ~= "" then

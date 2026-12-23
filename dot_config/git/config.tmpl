@@ -94,8 +94,9 @@
 [core]
     editor = vim
     pager = delta
-    # speed up detection of changes
-    fsmonitor = true
+    # off: on Linux each checkout's watcher watches ignored directories too
+    # (node_modules, build output), and together they exhaust inotify's watches
+    fsmonitor = false
     # speed up untracked files
     untrackedCache = true
     # speed up log

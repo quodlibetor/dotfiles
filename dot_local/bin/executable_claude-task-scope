@@ -8,5 +8,9 @@
 # with the terminal and every claude session, and oomd kills all of them
 # together. In its own scope it is the candidate oomd picks, and the claude
 # session just sees the command die.
-exec systemd-run --user --scope --quiet --collect --slice=claude-tasks.slice \
+#
+# --expand-environment=no: by default systemd-run substitutes variable
+# references in the command itself, even inside single quotes, before the
+# shell sees them.
+exec systemd-run --user --scope --expand-environment=no --quiet --collect --slice=claude-tasks.slice \
   -- "${SHELL:-/bin/sh}" -c "$1"

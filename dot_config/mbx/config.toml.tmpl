@@ -13,13 +13,25 @@ share_workspace_root = true
 
 [gc]
 auto = true
+{{ if .isSpidroin -}}
+# A dozen agent workspaces build here at once and need hundreds of GiB between them. A
+# budget below what active builds hold can't be met, and with max_total_size the shared
+# store pays for the difference, so builds miss and rewrite it. Hence a budget per part
+# (500GiB with target.max_size) and no combined one.
+max_size = "150GiB"
+incremental_max_size = "100GiB"
+# Disk growth that brings the next sweep forward to five minutes after the last, instead
+# of an hour. The default, 10% of max_size, is a few minutes of writing here.
+max_growth_size = "50GiB"
+{{- else -}}
 max_size = "50GiB"
 max_total_size = "100GiB"
+{{- end }}
 
 [target]
 # No `root` here on purpose: it defaults to <cache_dir>/targets, which keeps managed
 # targets on the same btrfs volume as the store so restores clone instead of copying.
-max_size = "50GiB"
+max_size = "{{ if .isSpidroin }}250GiB{{ else }}50GiB{{ end }}"
 
 [scheduler]
 enabled = true

@@ -4,6 +4,10 @@ set -eu
 
 script_dir="$(cd -P -- "$(dirname -- "$(command -v -- "$0")")" && pwd -P)"
 
+# Startup scripts run this with a bare PATH, and install-base can't export its
+# PATH back to us, so load it here or already-installed tools look missing.
+. "${script_dir}/dot_zshenv"
+
 # install package-manager-provided things
 bash "${script_dir}/install-base" || true
 
@@ -25,7 +29,7 @@ bash "${script_dir}/install-base" || true
 
 if ! which rustc >/dev/null 2>&1; then
     echo "installing rust"
-    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path
 fi
 
 if ! which mise >/dev/null 2>&1; then
@@ -45,7 +49,6 @@ fi
 set -- init --apply --no-tty --no-pager --keep-going --source="${script_dir}"
 
 echo "Running 'chezmoi $*'" >&2
-[ -f "$HOME/.zshenv" ] && . "$HOME/.zshenv"
 mise exec -- chezmoi "$@" || true
 
 if [ -e "$HOME/init.sh" ]; then
